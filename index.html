@@ -2,8 +2,15 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f1016" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TrioP2P" />
   <title>TrioP2P • Sala Privada</title>
+  <!-- Ícone SVG inline para PWA / Atalho Desktop e Mobile -->
+  <link id="pwa-icon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ccircle cx='256' cy='256' r='110' fill='none' stroke='%23ffffff' stroke-width='32'/%3E%3Ccircle cx='256' cy='256' r='36' fill='%2334d399'/%3E%3C/svg%3E" />
+  <link id="pwa-manifest-link" rel="manifest" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Fonte Inter -->
@@ -64,9 +71,16 @@
         </div>
         <h1 class="text-2xl font-bold tracking-tight text-white">TrioP2P</h1>
         <p class="text-xs sm:text-sm text-zinc-400 mt-1">Sala Privada • Acesso Restrito (3 Vagas)</p>
-        <div class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-850 border border-zinc-800 text-[11px] font-mono text-brand-300">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          triop2p-mig-jao-davi
+        <div class="mt-3 flex items-center justify-center gap-2 flex-wrap">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-850 border border-zinc-800 text-[11px] font-mono text-brand-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            triop2p-mig-jao-davi
+          </span>
+          <button id="pwa-install-btn-auth" type="button" onclick="triggerPwaInstall()"
+            class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-[11px] font-medium text-brand-300 transition">
+            <i data-lucide="download" class="w-3 h-3"></i>
+            Instalar App
+          </button>
         </div>
       </div>
 
@@ -154,6 +168,13 @@
 
       <!-- Ações da Barra Superior -->
       <div class="flex items-center gap-2 shrink-0">
+        <!-- Botão Instalar App (PWA) -->
+        <button id="pwa-install-btn-chat" type="button" onclick="triggerPwaInstall()" title="Instalar como App no PC ou Celular"
+          class="hidden p-2 sm:px-3 sm:py-2 rounded-xl bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-xs font-medium text-brand-300 flex items-center gap-1.5 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Instalar App</span>
+        </button>
+
         <!-- Botão Reconectar Sala Fixa -->
         <button type="button" onclick="reconnectFixedRoom()" title="Sincronizar novamente com a sala fixa"
           class="p-2 sm:px-3 sm:py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
@@ -543,10 +564,12 @@
       localStream: null,
       mediaCalls: new Map(), // peerId -> MediaConnection
       micEnabled: true,
-      camEnabled: true
+      camEnabled: true,
+      deferredInstallPrompt: null
     };
 
     window.addEventListener('DOMContentLoaded', async () => {
+      setupPwaSupport();
       lucide.createIcons();
       renderGifPresets();
       loadSavedMessages();
@@ -556,6 +579,54 @@
       handleRouting();
       bindEvents();
     });
+
+    // =========================================================================
+    // 0. SUPORTE A PWA (INSTALAÇÃO COMO APP NO ANDROID, IOS E WINDOWS)
+    // =========================================================================
+    function setupPwaSupport() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#4f46e5"/><circle cx="256" cy="256" r="110" fill="none" stroke="#ffffff" stroke-width="32"/><circle cx="256" cy="256" r="36" fill="#34d399"/></svg>`;
+        const iconDataUrl = `data:image/svg+xml;base64,${btoa(iconSvg)}`;
+        const manifest = {
+          name: 'TrioP2P • Sala Privada',
+          short_name: 'TrioP2P',
+          description: 'Chat P2P privado e chamada de vídeo entre 3 amigos',
+          start_url: window.location.href.split('#')[0],
+          display: 'standalone',
+          background_color: '#07070a',
+          theme_color: '#0f1016',
+          icons: [
+            { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.getElementById('pwa-manifest-link');
+        if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          state.deferredInstallPrompt = e;
+          document.getElementById('pwa-install-btn-auth')?.classList.remove('hidden');
+          document.getElementById('pwa-install-btn-chat')?.classList.remove('hidden');
+          lucide.createIcons();
+        });
+      } catch {}
+    }
+
+    async function triggerPwaInstall() {
+      if (!state.deferredInstallPrompt) {
+        showToast('No navegador, abra o menu (⋮) e toque em "Instalar aplicativo" ou "Adicionar à tela inicial".', 'info');
+        return;
+      }
+      state.deferredInstallPrompt.prompt();
+      const { outcome } = await state.deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        state.deferredInstallPrompt = null;
+        document.getElementById('pwa-install-btn-auth')?.classList.add('hidden');
+        document.getElementById('pwa-install-btn-chat')?.classList.add('hidden');
+      }
+    }
 
     function initSupabaseClient() {
       try {
