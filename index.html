@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -461,7 +460,25 @@
 
           <div class="p-3.5 rounded-xl bg-surface-950 border border-zinc-800 text-xs text-zinc-400 space-y-1.5">
             <p class="text-zinc-200 font-medium">Status da Sala Fixa & Vídeo</p>
-            <p>ID Principal: <code class="text-brand-300">triop2p-mig-jao-davi</code> • Chamada de vídeo habilitada somente para contas com privilégio de administrador.</p>
+            <p>ID Principal: <code class="text-brand-300">triop2p-mig-jao-davi</code> • Libere testadores de chamada de vídeo abaixo sem dar acesso ao painel <code>/admin</code>.</p>
+          </div>
+
+          <!-- Controle de Permissão de Chamada de Vídeo para Testadores -->
+          <div class="p-4 rounded-2xl bg-surface-850 border border-emerald-500/25 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                <i data-lucide="video" class="w-4 h-4"></i> Testadores de Vídeo (Sem Admin)
+              </span>
+            </div>
+            <form onsubmit="adminAddVideoTester(event)" class="flex gap-2">
+              <input id="video-tester-input" type="text" placeholder="Nome de usuário (ex: Jão)"
+                class="flex-1 px-3 py-2 bg-surface-900 border border-zinc-700 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+              <button type="submit"
+                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shrink-0">
+                Liberar Vídeo
+              </button>
+            </form>
+            <div id="admin-video-testers-list" class="flex flex-wrap gap-2"></div>
           </div>
 
           <div class="pt-2">
@@ -503,8 +520,11 @@
      */
     const MAX_ROOM_MEMBERS = 3;
     const FIXED_ROOM_ID = 'triop2p-mig-jao-davi';
+    const STORAGE_MESSAGES_KEY = 'triop2p_saved_messages_v1';
+    const STORAGE_VIDEO_TESTERS_KEY = 'triop2p_video_testers_v1';
     const SUPABASE_URL = 'https://vsmytujgkkrszclplxsy.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_FK8Uqmg5CXutHiftHqpAPQ_hXul-wZN';
+    const SUPABASE_MESSAGES_TABLE = 'room_messages';
 
     const state = {
       session: null,
@@ -514,11 +534,12 @@
       isRoomHost: false,
       connections: new Map(), // peerId -> { conn, username, role, connectedAt }
       bannedUsers: new Set(JSON.parse(localStorage.getItem('triop2p_banned') || '[]')),
+      videoTesters: new Set(JSON.parse(localStorage.getItem(STORAGE_VIDEO_TESTERS_KEY) || '[]')),
       messages: [],
       pendingAttachment: null,
       broadcastChannel: null,
       auditLogs: [],
-      // Estado da Chamada de Vídeo (Admin)
+      // Estado da Chamada de Vídeo
       localStream: null,
       mediaCalls: new Map(), // peerId -> MediaConnection
       micEnabled: true,
@@ -528,29 +549,82 @@
     window.addEventListener('DOMContentLoaded', async () => {
       lucide.createIcons();
       renderGifPresets();
+      loadSavedMessages();
       initSupabaseClient();
       await restoreSession();
+      await loadCloudRoomMessages();
       handleRouting();
-
-      window.addEventListener('popstate', handleRouting);
-      window.addEventListener('hashchange', handleRouting);
+      bindEvents();
     });
 
-    // =========================================================================
-    // 1. AUTENTICAÇÃO VIA SUPABASE AUTH
-    // =========================================================================
     function initSupabaseClient() {
-      const hasValidKey = SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('COLE_SUA_SUPABASE');
-      if (SUPABASE_URL && hasValidKey && window.supabase) {
-        state.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      } else {
-        state.supabaseClient = null;
+      try {
+        if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+          state.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: false
+            }
+          });
+        }
+      } catch (err) {
+        console.error('Erro ao inicializar Supabase:', err);
       }
+    }
+
+    function bindEvents() {
+      const authForm = document.getElementById('auth-form');
+      if (authForm) {
+        authForm.addEventListener('submit', handleAuthSubmit);
+      }
+
+      const chatForm = document.getElementById('chat-form');
+      if (chatForm) {
+        chatForm.addEventListener('submit', handleChatSubmit);
+      }
+
+      const chatInput = document.getElementById('chat-input');
+      if (chatInput) {
+        chatInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            chatForm.dispatchEvent(new Event('submit'));
+          }
+        });
+        chatInput.addEventListener('input', () => {
+          chatInput.style.height = 'auto';
+          chatInput.style.height = `${Math.min(chatInput.scrollHeight, 128)}px`;
+        });
+      }
+
+      const imageUrlForm = document.getElementById('image-url-form');
+      if (imageUrlForm) {
+        imageUrlForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const urlInput = document.getElementById('external-image-url');
+          const url = urlInput.value.trim();
+          if (url) {
+            state.pendingAttachment = {
+              type: 'image',
+              dataUrl: url,
+              name: url.split('/').pop() || 'imagem-externa'
+            };
+            renderAttachmentPreview();
+            urlInput.value = '';
+            closeImageUrlModal();
+          }
+        });
+      }
+
+      window.addEventListener('hashchange', handleRouting);
+      window.addEventListener('popstate', handleRouting);
     }
 
     function togglePasswordVisibility() {
       const input = document.getElementById('auth-password');
       const icon = document.getElementById('eye-icon');
+      if (!input || !icon) return;
       if (input.type === 'password') {
         input.type = 'text';
         icon.setAttribute('data-lucide', 'eye-off');
@@ -561,543 +635,543 @@
       lucide.createIcons();
     }
 
-    document.getElementById('auth-form').addEventListener('submit', async (e) => {
+    function showAuthAlert(message, type = 'error') {
+      const box = document.getElementById('auth-alert');
+      const text = document.getElementById('auth-alert-text');
+      const icon = document.getElementById('auth-alert-icon');
+      if (!box || !text) return;
+
+      box.classList.remove('hidden', 'bg-rose-500/15', 'border-rose-500/30', 'text-rose-300', 'bg-amber-500/15', 'border-amber-500/30', 'text-amber-300', 'bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
+      if (type === 'success') {
+        box.classList.add('bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
+        icon?.setAttribute('data-lucide', 'check-circle');
+      } else if (type === 'warning') {
+        box.classList.add('bg-amber-500/15', 'border-amber-500/30', 'text-amber-300');
+        icon?.setAttribute('data-lucide', 'alert-triangle');
+      } else {
+        box.classList.add('bg-rose-500/15', 'border-rose-500/30', 'text-rose-300');
+        icon?.setAttribute('data-lucide', 'alert-circle');
+      }
+      text.textContent = message;
+      lucide.createIcons();
+    }
+
+    async function handleAuthSubmit(e) {
       e.preventDefault();
-      hideAuthAlert();
+      const usernameInput = document.getElementById('auth-username').value.trim();
+      const emailInput = document.getElementById('auth-email').value.trim();
+      const passwordInput = document.getElementById('auth-password').value;
+      const btn = document.getElementById('auth-submit-btn');
+
+      if (!usernameInput || !emailInput || !passwordInput) {
+        showAuthAlert('Preencha usuário, e-mail e senha.', 'error');
+        return;
+      }
+
+      if (state.bannedUsers.has(usernameInput.toLowerCase())) {
+        showAuthAlert('Acesso bloqueado: este usuário foi banido pelo administrador da sala.', 'error');
+        return;
+      }
 
       if (!state.supabaseClient) {
-        showAuthAlert('Defina a constante SUPABASE_ANON_KEY no código antes de entrar.', 'error');
+        showAuthAlert('Erro de configuração: cliente Supabase não inicializado.', 'error');
         return;
       }
 
-      const username = document.getElementById('auth-username').value.trim();
-      const email = document.getElementById('auth-email').value.trim();
-      const password = document.getElementById('auth-password').value;
-      const submitBtn = document.getElementById('auth-submit-btn');
-
-      if (username.length < 2) {
-        showAuthAlert('Digite um nome de usuário válido.', 'error');
-        return;
-      }
-
-      submitBtn.disabled = true;
-      submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
+      btn.disabled = true;
+      btn.classList.add('opacity-70', 'cursor-not-allowed');
 
       try {
         const { data, error } = await state.supabaseClient.auth.signInWithPassword({
-          email,
-          password
+          email: emailInput,
+          password: passwordInput
         });
 
-        if (error || !data.session) {
-          const rawMsg = error?.message || '';
-          if (rawMsg.toLowerCase().includes('email not confirmed')) {
-            showAuthAlert('Conta ainda não confirmada no painel do Supabase Auth.', 'error');
-          } else if (rawMsg === 'Invalid login credentials') {
-            showAuthAlert('E-mail ou senha incorretos. Acesso bloqueado.', 'error');
+        if (error) {
+          if (error.message && error.message.toLowerCase().includes('email not confirmed')) {
+            showAuthAlert('Acesso bloqueado: Email not confirmed. Confirme o e-mail ou marque "Confirm user" no painel do Supabase.', 'warning');
           } else {
-            showAuthAlert(`Acesso bloqueado: ${rawMsg || 'Credenciais inválidas.'}`, 'error');
+            showAuthAlert(`Acesso bloqueado: ${error.message || 'Credenciais inválidas.'}`, 'error');
           }
           return;
         }
 
-        const savedUsername =
-          data.user?.email?.toLowerCase() === 'miguelphpro@gmail.com'
-            ? 'Mig'
-            : (data.user?.user_metadata?.username || username);
-        finalizeSupabaseSession(data.session, savedUsername);
+        const authUser = data.user;
+        const isMigAccount =
+          usernameInput.toLowerCase() === 'mig' ||
+          (authUser?.email && authUser.email.toLowerCase() === 'miguelphpro@gmail.com');
+
+        const resolvedUsername = isMigAccount ? 'Mig' : usernameInput;
+        const resolvedRole = isMigAccount ? 'admin' : 'member';
+
+        try {
+          await state.supabaseClient.auth.updateUser({
+            data: { username: resolvedUsername, role: resolvedRole }
+          });
+        } catch {}
+
+        state.session = {
+          userId: authUser.id,
+          email: authUser.email,
+          username: resolvedUsername,
+          role: resolvedRole,
+          accessToken: data.session?.access_token || ''
+        };
+
+        updateUserUI();
+        await loadCloudRoomMessages();
+        initPeerConnection();
+        handleRouting();
+        showToast(`Bem-vindo, ${resolvedUsername}!`, 'success');
       } catch (err) {
-        showAuthAlert(`Falha de rede ao consultar o Supabase: ${err.message}`, 'error');
+        showAuthAlert('Falha na comunicação com o servidor de autenticação.', 'error');
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+        btn.disabled = false;
+        btn.classList.remove('opacity-70', 'cursor-not-allowed');
       }
-    });
+    }
+
+    async function restoreSession() {
+      if (!state.supabaseClient) return;
+      try {
+        const { data } = await state.supabaseClient.auth.getSession();
+        const supaSession = data?.session;
+        if (supaSession && supaSession.user) {
+          const user = supaSession.user;
+          const meta = user.user_metadata || {};
+          const isMig =
+            (meta.username && String(meta.username).toLowerCase() === 'mig') ||
+            (user.email && user.email.toLowerCase() === 'miguelphpro@gmail.com');
+
+          const username = isMig ? 'Mig' : (meta.username || user.email.split('@')[0]);
+          const role = isMig ? 'admin' : (meta.role || 'member');
+
+          if (state.bannedUsers.has(username.toLowerCase())) {
+            await logout();
+            return;
+          }
+
+          state.session = {
+            userId: user.id,
+            email: user.email,
+            username,
+            role,
+            accessToken: supaSession.access_token
+          };
+          updateUserUI();
+          initPeerConnection();
+        }
+      } catch (err) {
+        console.error('Erro ao restaurar sessão:', err);
+      }
+    }
+
+    async function logout() {
+      try {
+        if (state.supabaseClient) {
+          await state.supabaseClient.auth.signOut();
+        }
+      } catch {}
+      endVideoCall(false);
+      if (state.peer) {
+        state.peer.destroy();
+        state.peer = null;
+      }
+      state.connections.clear();
+      state.session = null;
+      navigateTo('/');
+      handleRouting();
+    }
+
+    function isAdminRoute() {
+      const path = window.location.pathname || '';
+      const hash = window.location.hash || '';
+      return path.endsWith('/admin') || hash === '#/admin' || hash === '#admin';
+    }
+
+    function navigateTo(targetRoute) {
+      if (targetRoute === '/admin') {
+        window.location.hash = '#/admin';
+      } else {
+        window.location.hash = '';
+      }
+      handleRouting();
+    }
+
+    function handleRouting() {
+      const authView = document.getElementById('view-auth');
+      const chatView = document.getElementById('view-chat');
+      const adminView = document.getElementById('view-admin');
+
+      if (!state.session) {
+        authView.classList.remove('hidden');
+        chatView.classList.add('hidden');
+        adminView.classList.add('hidden');
+        return;
+      }
+
+      authView.classList.add('hidden');
+
+      if (isAdminRoute()) {
+        if (!isUserAdmin(state.session)) {
+          showToast('Acesso negado: o painel /admin é exclusivo para o usuário Mig.', 'error');
+          window.location.hash = '';
+          chatView.classList.remove('hidden');
+          adminView.classList.add('hidden');
+          return;
+        }
+        chatView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        renderAdminDashboard();
+      } else {
+        chatView.classList.remove('hidden');
+        adminView.classList.add('hidden');
+        updateUserUI();
+      }
+      lucide.createIcons();
+    }
 
     function isUserAdmin(sessionObj) {
       if (!sessionObj) return false;
       return sessionObj.username.toLowerCase() === 'mig' && sessionObj.role === 'admin';
     }
 
-    async function finalizeSupabaseSession(sbSession, username) {
-      const user = sbSession.user;
-      const isMig = username.toLowerCase() === 'mig' || user.email?.toLowerCase() === 'miguelphpro@gmail.com';
-      const normalizedUsername = isMig ? 'Mig' : username;
-
-      if (state.supabaseClient && user.user_metadata?.username !== normalizedUsername) {
-        state.supabaseClient.auth.updateUser({
-          data: { username: normalizedUsername }
-        }).catch(() => {});
-      }
-
-      const sessionObj = {
-        token: sbSession.access_token,
-        userId: user.id,
-        email: user.email,
-        username: normalizedUsername,
-        role: isMig ? 'admin' : 'member',
-        verifiedAt: Date.now()
-      };
-
-      state.session = sessionObj;
-      sessionStorage.setItem('triop2p_session', JSON.stringify(sessionObj));
-      addAuditLog(`Sessão validada para "${sessionObj.username}" (${sessionObj.email})`);
-
-      initFixedRoomP2P();
-      updateUserUI();
-      showToast(`Bem-vindo à sala fixa, ${sessionObj.username}!`, 'success');
-      navigateTo('/');
-    }
-
-    async function restoreSession() {
-      try {
-        if (state.supabaseClient) {
-          const { data } = await state.supabaseClient.auth.getSession();
-          if (data && data.session) {
-            const user = data.session.user;
-            const isMig = user.email?.toLowerCase() === 'miguelphpro@gmail.com' ||
-              (user.user_metadata?.username || '').toLowerCase() === 'mig';
-            const uname = isMig ? 'Mig' : (user.user_metadata?.username || user.email.split('@')[0]);
-            state.session = {
-              token: data.session.access_token,
-              userId: user.id,
-              email: user.email,
-              username: uname,
-              role: isMig ? 'admin' : 'member',
-              verifiedAt: Date.now()
-            };
-            sessionStorage.setItem('triop2p_session', JSON.stringify(state.session));
-            initFixedRoomP2P();
-            updateUserUI();
-            return;
-          }
-        }
-
-        const raw = sessionStorage.getItem('triop2p_session');
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.token && parsed.username) {
-          state.session = parsed;
-          initFixedRoomP2P();
-          updateUserUI();
-        }
-      } catch {
-        sessionStorage.removeItem('triop2p_session');
-      }
-    }
-
-    async function logout() {
-      endVideoCall();
-      addAuditLog(`Usuário "${state.session?.username || 'desconhecido'}" encerrou a sessão.`);
-      if (state.supabaseClient) {
-        try { await state.supabaseClient.auth.signOut(); } catch {}
-      }
-      sessionStorage.removeItem('triop2p_session');
-      state.session = null;
-      if (state.peer) {
-        state.peer.destroy();
-        state.peer = null;
-      }
-      state.connections.clear();
-      navigateTo('/');
-      showToast('Sessão encerrada.', 'info');
-    }
-
-    function showAuthAlert(message, type = 'error') {
-      const box = document.getElementById('auth-alert');
-      const text = document.getElementById('auth-alert-text');
-      const icon = document.getElementById('auth-alert-icon');
-
-      box.classList.remove('hidden', 'bg-rose-500/10', 'border-rose-500/30', 'text-rose-300', 'bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
-      if (type === 'success') {
-        box.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
-        icon.setAttribute('data-lucide', 'check-circle-2');
-      } else {
-        box.classList.add('bg-rose-500/10', 'border-rose-500/30', 'text-rose-300');
-        icon.setAttribute('data-lucide', 'alert-circle');
-      }
-      text.textContent = message;
-      lucide.createIcons();
-    }
-
-    function hideAuthAlert() {
-      document.getElementById('auth-alert').classList.add('hidden');
+    function canUserStartVideoCall(sessionObj) {
+      if (!sessionObj) return false;
+      if (isUserAdmin(sessionObj)) return true;
+      return state.videoTesters.has(sessionObj.username.toLowerCase());
     }
 
     function updateUserUI() {
       if (!state.session) return;
       document.getElementById('header-username').textContent = state.session.username;
       const admin = isUserAdmin(state.session);
-      document.getElementById('header-role').textContent = admin ? 'Administrador (/admin)' : 'Membro TrioP2P';
+      const canVideo = canUserStartVideoCall(state.session);
+      document.getElementById('header-role').textContent = admin
+        ? 'Administrador (/admin)'
+        : (canVideo ? 'Membro • Vídeo Liberado' : 'Membro TrioP2P');
 
       const adminBtn = document.getElementById('nav-admin-btn');
       const videoBtn = document.getElementById('admin-video-call-btn');
       if (admin) {
         adminBtn.classList.remove('hidden');
-        videoBtn.classList.remove('hidden');
       } else {
         adminBtn.classList.add('hidden');
+      }
+
+      if (canVideo) {
+        videoBtn.classList.remove('hidden');
+        const label = videoBtn.querySelector('span');
+        if (label) label.textContent = admin ? 'Vídeo (Admin)' : 'Vídeo (Teste)';
+      } else {
         videoBtn.classList.add('hidden');
       }
       renderPeersList();
     }
 
     // =========================================================================
-    // 2. ROTEADOR SPA (/admin e #/admin)
+    // 3. CONEXÃO P2P EM MALHA (SALA FIXA: triop2p-mig-jao-davi)
     // =========================================================================
-    function isAdminRoute() {
-      const path = window.location.pathname.replace(/\/+$/, '');
-      const hash = window.location.hash.replace(/^#/, '').replace(/\/+$/, '');
-      return path.endsWith('/admin') || hash === '/admin' || hash === 'admin';
-    }
-
-    function navigateTo(route) {
-      window.location.hash = route === '/admin' ? '/admin' : '';
-      handleRouting();
-    }
-
-    function handleRouting() {
-      const viewAuth = document.getElementById('view-auth');
-      const viewChat = document.getElementById('view-chat');
-      const viewAdmin = document.getElementById('view-admin');
-
-      viewAuth.classList.add('hidden');
-      viewChat.classList.add('hidden');
-      viewAdmin.classList.add('hidden');
-
-      if (!state.session) {
-        viewAuth.classList.remove('hidden');
-        return;
-      }
-
-      if (isAdminRoute()) {
-        if (!isUserAdmin(state.session)) {
-          showToast('Acesso negado: /admin é exclusivo para Mig.', 'error');
-          addAuditLog(`Tentativa não autorizada de acesso a /admin por "${state.session.username}".`);
-          navigateTo('/');
-          return;
-        }
-        viewAdmin.classList.remove('hidden');
-        renderAdminDashboard();
-      } else {
-        viewChat.classList.remove('hidden');
-        renderPeersList();
-      }
-      lucide.createIcons();
-    }
-
-    // =========================================================================
-    // 3. REDE P2P MESH COM SALA FIXA AUTOMÁTICA (triop2p-mig-jao-davi)
-    // =========================================================================
-    function reconnectFixedRoom() {
-      showToast('Sincronizando com a sala fixa...', 'info');
-      initFixedRoomP2P();
-    }
-
-    function initFixedRoomP2P() {
-      if (!state.session) return;
-
-      if (state.broadcastChannel) state.broadcastChannel.close();
-      state.broadcastChannel = new BroadcastChannel(FIXED_ROOM_ID);
-      state.broadcastChannel.onmessage = (event) => {
-        const payload = event.data;
-        if (!payload || payload.senderId === state.myPeerId) return;
-        handleIncomingP2PData(payload, null);
-      };
-
+    function initPeerConnection() {
+      if (!state.session || typeof Peer === 'undefined') return;
       if (state.peer) {
         state.peer.destroy();
         state.peer = null;
       }
-      state.connections.clear();
-      renderPeersList();
 
-      // Passo 1: Tenta assumir o ID fixo da sala como Host coordenador
-      updateP2PStatus('Conectando à sala triop2p-mig-jao-davi...', 'amber');
-      const hostCandidate = new Peer(FIXED_ROOM_ID, { debug: 1 });
+      setRoomStatus('Conectando à sala fixa...', 'amber');
+      const peer = new Peer(FIXED_ROOM_ID, {
+        debug: 0
+      });
+      state.peer = peer;
 
-      hostCandidate.on('open', (id) => {
-        state.peer = hostCandidate;
+      peer.on('open', (id) => {
         state.myPeerId = id;
         state.isRoomHost = true;
-        bindPeerEvents(state.peer);
-        updateP2PStatus('Online • Host da Sala Fixa', 'emerald');
-        addAuditLog(`Assumiu o nó principal da sala fixa (${FIXED_ROOM_ID}).`);
+        setRoomStatus('Host ativo na sala fixa', 'emerald');
+        renderPeersList();
+        addAuditLog(`${state.session.username} assumiu a sala fixa ${FIXED_ROOM_ID}.`);
       });
 
-      hostCandidate.on('error', (err) => {
-        if (err.type === 'unavailable-id') {
-          // A sala fixa já está aberta por um dos amigos! Entra como cliente e conecta automaticamente ao host
-          hostCandidate.destroy();
-          joinExistingFixedRoomAsMember();
+      peer.on('error', (err) => {
+        if (err && err.type === 'unavailable-id') {
+          state.isRoomHost = false;
+          const fallbackId = `${FIXED_ROOM_ID}-${state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Math.floor(Math.random() * 900 + 100)}`;
+          const clientPeer = new Peer(fallbackId, { debug: 0 });
+          state.peer = clientPeer;
+
+          clientPeer.on('open', (clientId) => {
+            state.myPeerId = clientId;
+            connectToPeer(FIXED_ROOM_ID);
+          });
+
+          clientPeer.on('connection', (conn) => registerDataConnection(conn));
+          clientPeer.on('call', (call) => handleIncomingMediaCall(call));
+          clientPeer.on('error', (cErr) => {
+            console.error('Erro Peer cliente:', cErr);
+            setRoomStatus('Erro de rede P2P', 'rose');
+          });
         } else {
-          updateP2PStatus(`Reconectando P2P (${err.type})...`, 'amber');
+          console.error('Erro Peer:', err);
+          setRoomStatus('Reconectando P2P...', 'amber');
         }
       });
+
+      peer.on('connection', (conn) => registerDataConnection(conn));
+      peer.on('call', (call) => handleIncomingMediaCall(call));
     }
 
-    function joinExistingFixedRoomAsMember() {
-      const sanitized = state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const memberPeerId = `${FIXED_ROOM_ID}-${sanitized}-${Math.random().toString(36).substring(2, 6)}`;
-      const memberPeer = new Peer(memberPeerId, { debug: 1 });
-
-      memberPeer.on('open', (id) => {
-        state.peer = memberPeer;
-        state.myPeerId = id;
-        state.isRoomHost = false;
-        bindPeerEvents(state.peer);
-        updateP2PStatus('Online • Conectado à Sala Fixa', 'emerald');
-        addAuditLog(`Entrou na sala fixa como membro (${id}).`);
-
-        // Conecta automaticamente ao nó principal da sala fixa
-        connectToRemotePeer(FIXED_ROOM_ID);
-      });
-
-      memberPeer.on('error', (err) => {
-        updateP2PStatus(`Aviso P2P: ${err.type}`, 'amber');
-      });
+    function reconnectFixedRoom() {
+      if (!state.session) return;
+      showToast('Sincronizando conexão com a sala fixa...', 'info');
+      initPeerConnection();
     }
 
-    function bindPeerEvents(peerInstance) {
-      // Recebe conexões de dados
-      peerInstance.on('connection', (conn) => {
-        if (state.connections.size >= MAX_ROOM_MEMBERS - 1) {
-          conn.on('open', () => {
-            conn.send({ type: 'ROOM_FULL', reason: 'A sala já atingiu o limite de 3 amigos.' });
-            setTimeout(() => conn.close(), 300);
-          });
+    function connectToPeer(targetPeerId) {
+      if (!state.peer || targetPeerId === state.myPeerId || state.connections.has(targetPeerId)) return;
+      if (1 + state.connections.size >= MAX_ROOM_MEMBERS) return;
+
+      try {
+        const conn = state.peer.connect(targetPeerId, { reliable: true });
+        registerDataConnection(conn);
+      } catch (e) {
+        console.error('Falha ao conectar ao peer:', e);
+      }
+    }
+
+    function registerDataConnection(conn) {
+      conn.on('open', () => {
+        if (1 + state.connections.size >= MAX_ROOM_MEMBERS && !state.connections.has(conn.peer)) {
+          conn.send({ type: 'ROOM_FULL' });
+          setTimeout(() => conn.close(), 200);
           return;
         }
-        setupPeerConnection(conn);
-      });
 
-      // Recebe chamadas de vídeo iniciadas pelo Admin (Mig)
-      peerInstance.on('call', (incomingCall) => {
-        handleIncomingVideoCall(incomingCall);
-      });
-    }
+        state.connections.set(conn.peer, {
+          conn,
+          username: 'Conectando...',
+          role: 'member',
+          connectedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        });
 
-    function connectToRemotePeer(remotePeerId) {
-      if (!state.peer || !remotePeerId || remotePeerId === state.myPeerId) return;
-      if (state.connections.has(remotePeerId)) return;
-      if (state.connections.size >= MAX_ROOM_MEMBERS - 1) return;
-
-      const conn = state.peer.connect(remotePeerId, { reliable: true });
-      setupPeerConnection(conn);
-    }
-
-    function setupPeerConnection(conn) {
-      conn.on('open', () => {
         conn.send({
           type: 'HELLO',
-          senderId: state.myPeerId,
           username: state.session.username,
           role: state.session.role,
-          knownPeers: Array.from(state.connections.keys())
+          knownPeers: Array.from(state.connections.keys()).filter((id) => id !== conn.peer)
         });
+
+        setRoomStatus('Conectado à malha P2P', 'emerald');
+        renderPeersList();
       });
 
-      conn.on('data', (data) => {
-        handleIncomingP2PData(data, conn);
-      });
+      conn.on('data', (data) => handlePeerData(conn, data));
 
       conn.on('close', () => {
         const info = state.connections.get(conn.peer);
-        if (info) {
+        state.connections.delete(conn.peer);
+        removeRemoteVideoCard(conn.peer);
+        if (info && info.username && info.username !== 'Conectando...') {
           appendSystemMessage(`${info.username} saiu da sala.`);
-          addAuditLog(`Peer desconectado: ${info.username} (${conn.peer})`);
-          state.connections.delete(conn.peer);
-          removeRemoteVideoElement(conn.peer);
-          renderPeersList();
-          if (isAdminRoute()) renderAdminDashboard();
         }
-        // Se o host da sala saiu, tenta assumir o ID fixo após breve intervalo
-        if (conn.peer === FIXED_ROOM_ID && !state.isRoomHost) {
-          setTimeout(() => initFixedRoomP2P(), 1200);
-        }
+        renderPeersList();
+        if (isAdminRoute()) renderAdminDashboard();
+      });
+
+      conn.on('error', () => {
+        state.connections.delete(conn.peer);
+        removeRemoteVideoCard(conn.peer);
+        renderPeersList();
       });
     }
 
-    function handleIncomingP2PData(data, conn) {
-      if (!data || !data.type) return;
-
-      if (data.username && state.bannedUsers.has(data.username.toLowerCase())) {
-        if (conn) {
-          conn.send({ type: 'KICKED', reason: 'Você foi bloqueado pelo administrador Mig.' });
-          setTimeout(() => conn.close(), 200);
-        }
-        return;
-      }
+    function handlePeerData(conn, data) {
+      if (!data || typeof data !== 'object') return;
 
       switch (data.type) {
         case 'HELLO': {
-          if (conn) {
-            const isNew = !state.connections.has(conn.peer);
-            if (isNew && state.connections.size >= MAX_ROOM_MEMBERS - 1) {
-              conn.send({ type: 'ROOM_FULL', reason: 'Limite de 3 amigos atingido.' });
-              setTimeout(() => conn.close(), 200);
-              return;
-            }
-            state.connections.set(conn.peer, {
-              conn,
-              username: data.username || 'Amigo',
-              role: data.role || 'member',
-              connectedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-            });
+          if (state.bannedUsers.has((data.username || '').toLowerCase())) {
+            conn.send({ type: 'BANNED' });
+            setTimeout(() => conn.close(), 200);
+            return;
+          }
 
-            if (isNew) {
-              appendSystemMessage(`${data.username} entrou na sala!`);
-              addAuditLog(`Peer conectado: ${data.username} (${conn.peer})`);
-              // Responde HELLO para garantir troca mútua de metadados
+          const existing = state.connections.get(conn.peer);
+          const isNew = !existing || existing.username === 'Conectando...';
+
+          state.connections.set(conn.peer, {
+            conn,
+            username: data.username || 'Amigo',
+            role: data.role || 'member',
+            connectedAt: existing?.connectedAt || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          });
+
+          if (isNew) {
+            appendSystemMessage(`${data.username} entrou na sala!`);
+            addAuditLog(`${data.username} conectou-se (${conn.peer}).`);
+
+            if (isUserAdmin(state.session)) {
               conn.send({
-                type: 'HELLO',
-                senderId: state.myPeerId,
-                username: state.session.username,
-                role: state.session.role,
-                knownPeers: Array.from(state.connections.keys())
+                type: 'SYNC_VIDEO_TESTERS',
+                testers: Array.from(state.videoTesters)
               });
-
-              // Se o Admin já estiver em chamada de vídeo ativa, inclui o novo membro automaticamente
-              if (isUserAdmin(state.session) && state.localStream && !state.mediaCalls.has(conn.peer)) {
-                callPeerWithVideo(conn.peer);
-              }
             }
 
-            renderPeersList();
-            if (isAdminRoute()) renderAdminDashboard();
-
-            // Conecta em malha completa (Full Mesh) aos outros peers conhecidos
-            if (Array.isArray(data.knownPeers)) {
-              data.knownPeers.forEach((otherId) => {
-                if (otherId !== state.myPeerId && !state.connections.has(otherId) && state.connections.size < MAX_ROOM_MEMBERS - 1) {
-                  connectToRemotePeer(otherId);
-                }
+            if (state.messages.length > 0) {
+              conn.send({
+                type: 'SYNC_HISTORY',
+                messages: state.messages.slice(-60)
               });
+            }
+
+            if (canUserStartVideoCall(state.session) && state.localStream && !state.mediaCalls.has(conn.peer)) {
+              callPeerWithVideo(conn.peer);
             }
           }
+
+          if (Array.isArray(data.knownPeers)) {
+            data.knownPeers.forEach((peerId) => {
+              if (peerId !== state.myPeerId && !state.connections.has(peerId)) {
+                connectToPeer(peerId);
+              }
+            });
+          }
+
+          renderPeersList();
+          if (isAdminRoute()) renderAdminDashboard();
+          break;
+        }
+        case 'ROOM_FULL': {
+          showToast('A sala já atingiu o limite de 3 amigos.', 'error');
+          break;
+        }
+        case 'BANNED': {
+          if (state.session) {
+            state.bannedUsers.add(state.session.username.toLowerCase());
+            localStorage.setItem('triop2p_banned', JSON.stringify(Array.from(state.bannedUsers)));
+          }
+          showToast('Você foi desconectado pelo administrador.', 'error');
+          logout();
           break;
         }
         case 'CHAT_MESSAGE': {
           receiveChatMessage(data.message);
           break;
         }
+        case 'SYNC_HISTORY': {
+          if (Array.isArray(data.messages)) {
+            data.messages.forEach((m) => {
+              const isMine = state.session && m.sender?.toLowerCase() === state.session.username.toLowerCase();
+              receiveChatMessage(m, isMine, false, false);
+            });
+            persistMessagesToStorage();
+          }
+          break;
+        }
+        case 'SYNC_VIDEO_TESTERS': {
+          if (Array.isArray(data.testers)) {
+            state.videoTesters = new Set(data.testers.map((t) => t.toLowerCase()));
+            localStorage.setItem(STORAGE_VIDEO_TESTERS_KEY, JSON.stringify(Array.from(state.videoTesters)));
+            updateUserUI();
+          }
+          break;
+        }
         case 'ADMIN_CLEAR_HISTORY': {
           state.messages = [];
+          localStorage.removeItem(STORAGE_MESSAGES_KEY);
+          deleteCloudRoomMessages();
           document.getElementById('chat-messages').innerHTML = '';
           appendSystemMessage('O administrador Mig limpou o histórico da sala.');
           break;
         }
         case 'VIDEO_CALL_ENDED': {
           cleanupRemoteCallState();
-          appendSystemMessage('A chamada de vídeo foi encerrada pelo administrador.');
+          appendSystemMessage('A chamada de vídeo foi encerrada.');
           break;
         }
-        case 'KICKED': {
-          showToast(data.reason || 'Você foi removido da sala pelo administrador.', 'error');
-          logout();
+        default:
           break;
-        }
-        case 'ROOM_FULL': {
-          showToast(data.reason || 'A sala está cheia (3/3).', 'error');
-          break;
-        }
       }
     }
 
     function broadcastToPeers(payload) {
       state.connections.forEach(({ conn }) => {
-        if (conn && conn.open) conn.send(payload);
+        if (conn && conn.open) {
+          try {
+            conn.send(payload);
+          } catch {}
+        }
       });
-      if (state.broadcastChannel) {
-        state.broadcastChannel.postMessage({ ...payload, senderId: state.myPeerId });
-      }
     }
 
-    function updateP2PStatus(text, color = 'emerald') {
-      const el = document.getElementById('p2p-status-text');
-      const dotColor = color === 'emerald' ? 'bg-emerald-400' : 'bg-amber-400';
-      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span> <span class="truncate">${escapeHtml(text)}</span>`;
-    }
-
-    function getAvatarBadge(name) {
-      const lower = (name || '').toLowerCase();
-      if (lower.includes('mig')) return { initials: 'MG', bg: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
-      if (lower.includes('jão') || lower.includes('jao')) return { initials: 'JÃ', bg: 'bg-sky-500/20 text-sky-300 border-sky-500/30' };
-      if (lower.includes('davi')) return { initials: 'DV', bg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
-      return { initials: (name || 'U').slice(0, 2).toUpperCase(), bg: 'bg-brand-500/20 text-brand-300 border-brand-500/30' };
+    function setRoomStatus(label, color = 'emerald') {
+      const statusEl = document.getElementById('p2p-status-text');
+      if (!statusEl) return;
+      const dotColor = color === 'emerald' ? 'bg-emerald-400' : (color === 'rose' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse');
+      statusEl.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span>${escapeHtml(label)}`;
     }
 
     function renderPeersList() {
+      const onlineCount = 1 + state.connections.size;
+      const badge = document.getElementById('room-capacity-badge');
+      if (badge) {
+        badge.textContent = `${onlineCount} / ${MAX_ROOM_MEMBERS} online`;
+      }
+
       const desktopList = document.getElementById('peers-list-desktop');
       const mobileList = document.getElementById('peers-list-mobile');
-      const totalOnline = 1 + state.connections.size;
-
-      document.getElementById('room-capacity-badge').textContent = `${totalOnline} / ${MAX_ROOM_MEMBERS} online`;
+      if (!desktopList || !mobileList || !state.session) return;
 
       const members = [
         {
-          id: state.myPeerId || FIXED_ROOM_ID,
-          username: `${state.session?.username || 'Você'} (Você)`,
-          rawName: state.session?.username || 'Você',
-          role: state.session?.role || 'member'
+          username: state.session.username,
+          isSelf: true,
+          isAdmin: isUserAdmin(state.session),
+          hasVideo: canUserStartVideoCall(state.session)
         }
       ];
 
-      state.connections.forEach((info, peerId) => {
+      state.connections.forEach((info) => {
         members.push({
-          id: peerId,
           username: info.username,
-          rawName: info.username,
-          role: info.role
+          isSelf: false,
+          isAdmin: info.role === 'admin',
+          hasVideo: state.videoTesters.has(info.username.toLowerCase())
         });
       });
 
       desktopList.innerHTML = members.map((m) => {
-        const av = getAvatarBadge(m.rawName);
+        const initials = m.username.slice(0, 2).toUpperCase();
         return `
-          <li class="flex items-center justify-between p-2.5 rounded-2xl bg-surface-850/90 border border-zinc-800/90">
+          <li class="flex items-center justify-between p-2.5 rounded-xl bg-surface-950/80 border border-zinc-800/80">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-8 h-8 rounded-xl border ${av.bg} flex items-center justify-center text-xs font-bold shrink-0">
-                ${av.initials}
+              <div class="w-8 h-8 rounded-xl bg-brand-600/20 border border-brand-500/30 text-brand-300 text-xs font-bold flex items-center justify-center shrink-0">
+                ${escapeHtml(initials)}
               </div>
-              <div class="truncate">
-                <p class="text-xs font-semibold text-white truncate flex items-center gap-1.5">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
-                  ${escapeHtml(m.username)}
-                </p>
-                <p class="text-[10px] text-zinc-500 font-mono truncate">${m.role === 'admin' ? 'Admin • Host/Mod' : 'Online na sala'}</p>
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-white truncate">${escapeHtml(m.username)} ${m.isSelf ? '<span class="text-zinc-500">(você)</span>' : ''}</p>
+                <p class="text-[10px] text-zinc-400">${m.isAdmin ? 'Admin' : (m.hasVideo ? 'Vídeo Liberado' : 'Membro')}</p>
               </div>
             </div>
-            ${m.role === 'admin' ? '<span class="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">ADMIN</span>' : ''}
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
           </li>
         `;
       }).join('');
 
-      for (let i = members.length; i < MAX_ROOM_MEMBERS; i++) {
-        desktopList.innerHTML += `
-          <li class="flex items-center gap-2.5 p-2.5 rounded-2xl border border-dashed border-zinc-800/80 text-zinc-500">
-            <div class="w-8 h-8 rounded-xl bg-surface-900 border border-zinc-800 flex items-center justify-center text-xs">
-              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
-            </div>
-            <span class="text-xs">Aguardando amigo (${i + 1}/3)</span>
-          </li>
-        `;
-      }
-
       mobileList.innerHTML = members.map((m) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-850 border border-zinc-700/80 text-xs text-zinc-200 shrink-0">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-950 border border-zinc-800 text-[11px] text-zinc-200 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           ${escapeHtml(m.username)}
         </span>
       `).join('');
     }
 
     // =========================================================================
-    // 4. CHAMADA DE VÍDEO P2P (EXCLUSIVA PARA ADMIN - MODO DE TESTE)
+    // 4. CHAMADA DE VÍDEO P2P (ADMIN E TESTADORES LIBERADOS)
     // =========================================================================
     async function startAdminVideoCall() {
-      if (!isUserAdmin(state.session)) {
-        showToast('Apenas administradores podem iniciar chamadas de vídeo no momento.', 'error');
+      if (!canUserStartVideoCall(state.session)) {
+        showToast('Você não tem permissão para iniciar chamadas de vídeo. Peça ao Mig no /admin.', 'error');
         return;
       }
 
@@ -1117,91 +1191,87 @@
         document.getElementById('video-call-drawer').classList.remove('hidden');
         updateCallControlIcons();
 
-        addAuditLog('Admin Mig iniciou uma chamada de vídeo de teste.');
-        appendSystemMessage('Admin Mig iniciou uma chamada de vídeo.');
+        addAuditLog(`${state.session.username} iniciou uma chamada de vídeo de teste.`);
+        appendSystemMessage(`${state.session.username} iniciou uma chamada de vídeo.`);
 
-        // Liga para todos os amigos conectados na sala
-        state.connections.forEach((info, peerId) => {
+        state.connections.forEach((_, peerId) => {
           callPeerWithVideo(peerId);
         });
-
-        if (state.connections.size === 0) {
-          showToast('Câmera iniciada (modo teste). Os participantes conectados entrarão automaticamente.', 'info');
-        }
       } catch (err) {
-        showToast(`Não foi possível acessar câmera/microfone: ${err.message}`, 'error');
+        showToast('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador.', 'error');
       }
     }
 
     function callPeerWithVideo(peerId) {
       if (!state.peer || !state.localStream || state.mediaCalls.has(peerId)) return;
-      const call = state.peer.call(peerId, state.localStream, {
-        metadata: { caller: state.session.username, role: state.session.role }
-      });
-      if (!call) return;
-      state.mediaCalls.set(peerId, call);
-
-      call.on('stream', (remoteStream) => {
-        const peerInfo = state.connections.get(peerId);
-        attachRemoteVideoElement(peerId, peerInfo?.username || 'Amigo', remoteStream);
-      });
-
-      call.on('close', () => {
-        state.mediaCalls.delete(peerId);
-        removeRemoteVideoElement(peerId);
-      });
+      try {
+        const call = state.peer.call(peerId, state.localStream);
+        attachMediaCallListeners(call);
+      } catch (err) {
+        console.error('Erro ao iniciar chamada de vídeo com peer:', err);
+      }
     }
 
-    async function handleIncomingVideoCall(incomingCall) {
-      // Apenas aceita chamadas iniciadas pela sessão atual (apenas Admin inicia chamadas)
-      try {
-        if (!state.localStream) {
-          state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-          document.getElementById('local-video').srcObject = state.localStream;
+    function handleIncomingMediaCall(call) {
+      navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+        .then((stream) => {
+          state.localStream = stream;
+          state.micEnabled = true;
+          state.camEnabled = true;
+          const localVideo = document.getElementById('local-video');
+          localVideo.srcObject = stream;
           document.getElementById('video-call-drawer').classList.remove('hidden');
           updateCallControlIcons();
-        }
-        incomingCall.answer(state.localStream);
-        state.mediaCalls.set(incomingCall.peer, incomingCall);
-
-        incomingCall.on('stream', (remoteStream) => {
-          const peerInfo = state.connections.get(incomingCall.peer);
-          attachRemoteVideoElement(incomingCall.peer, peerInfo?.username || 'Mig (Admin)', remoteStream);
+          call.answer(stream);
+          attachMediaCallListeners(call);
+        })
+        .catch(() => {
+          showToast('Chamada de vídeo recebida, mas câmera/microfone não foram autorizados.', 'warning');
         });
-
-        incomingCall.on('close', () => {
-          state.mediaCalls.delete(incomingCall.peer);
-          removeRemoteVideoElement(incomingCall.peer);
-        });
-      } catch (err) {
-        showToast('Chamada de vídeo recebida, mas câmera/mic não foram permitidos.', 'error');
-      }
     }
 
-    function attachRemoteVideoElement(peerId, label, stream) {
+    function attachMediaCallListeners(call) {
+      state.mediaCalls.set(call.peer, call);
+      call.on('stream', (remoteStream) => {
+        renderRemoteVideoCard(call.peer, remoteStream);
+      });
+      call.on('close', () => {
+        removeRemoteVideoCard(call.peer);
+        state.mediaCalls.delete(call.peer);
+      });
+      call.on('error', () => {
+        removeRemoteVideoCard(call.peer);
+        state.mediaCalls.delete(call.peer);
+      });
+    }
+
+    function renderRemoteVideoCard(peerId, stream) {
       const grid = document.getElementById('video-streams-grid');
-      const existing = document.getElementById(`remote-video-card-${peerId}`);
-      if (existing) {
-        existing.querySelector('video').srcObject = stream;
-        return;
-      }
+      if (!grid) return;
+      const cardId = `remote-video-${peerId}`;
+      let card = document.getElementById(cardId);
+      const peerInfo = state.connections.get(peerId);
+      const label = peerInfo?.username || 'Amigo';
 
-      const card = document.createElement('div');
-      card.id = `remote-video-card-${peerId}`;
-      card.className = 'relative rounded-2xl overflow-hidden bg-surface-950 border border-brand-500/30 aspect-video';
-      card.innerHTML = `
-        <video autoplay playsinline class="w-full h-full object-cover"></video>
-        <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">
-          ${escapeHtml(label)}
-        </span>
-      `;
-      card.querySelector('video').srcObject = stream;
-      grid.appendChild(card);
+      if (!card) {
+        card = document.createElement('div');
+        card.id = cardId;
+        card.className = 'relative rounded-2xl overflow-hidden bg-surface-950 border border-zinc-800 aspect-video';
+        card.innerHTML = `
+          <video autoplay playsinline class="w-full h-full object-cover"></video>
+          <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">${escapeHtml(label)}</span>
+        `;
+        grid.appendChild(card);
+      }
+      const videoEl = card.querySelector('video');
+      if (videoEl && videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
     }
 
-    function removeRemoteVideoElement(peerId) {
-      const el = document.getElementById(`remote-video-card-${peerId}`);
-      if (el) el.remove();
+    function removeRemoteVideoCard(peerId) {
+      const card = document.getElementById(`remote-video-${peerId}`);
+      if (card) card.remove();
     }
 
     function toggleCallMic() {
@@ -1231,99 +1301,83 @@
     }
 
     function cleanupRemoteCallState() {
-      state.mediaCalls.forEach((call) => { try { call.close(); } catch {} });
+      state.mediaCalls.forEach((call) => {
+        try { call.close(); } catch {}
+      });
       state.mediaCalls.clear();
+
       if (state.localStream) {
-        state.localStream.getTracks().forEach((t) => t.stop());
+        state.localStream.getTracks().forEach((track) => track.stop());
         state.localStream = null;
       }
-      document.querySelectorAll('[id^="remote-video-card-"]').forEach((el) => el.remove());
+
+      const localVideo = document.getElementById('local-video');
+      if (localVideo) localVideo.srcObject = null;
+
+      const grid = document.getElementById('video-streams-grid');
+      if (grid) {
+        Array.from(grid.querySelectorAll('[id^="remote-video-"]')).forEach((el) => el.remove());
+      }
+
       document.getElementById('video-call-drawer').classList.add('hidden');
     }
 
-    function endVideoCall() {
-      if (!state.localStream && state.mediaCalls.size === 0) return;
+    function endVideoCall(notifyPeers = true) {
       cleanupRemoteCallState();
-      broadcastToPeers({ type: 'VIDEO_CALL_ENDED' });
-      addAuditLog('Chamada de vídeo encerrada.');
+      if (notifyPeers) {
+        broadcastToPeers({ type: 'VIDEO_CALL_ENDED' });
+      }
     }
 
     // =========================================================================
-    // 5. MENSAGENS DE TEXTO, LINKS, IMAGENS E GIFS
+    // 5. MENSAGENS, IMAGENS, LINKS E GIFS
     // =========================================================================
-    const CURATED_GIFS = [
-      { label: 'Olá!', url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbW55eG5xOHR3b2h0Y2N5eGZ4bm14d2R4b3R2c2w5eGZ5bSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/ASd0Ukj0y3qMM/giphy.gif' },
-      { label: 'Top!', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
-      { label: 'Rindo', url: 'https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif' },
-      { label: 'Festa', url: 'https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif' },
-      { label: 'GG', url: 'https://media.giphy.com/media/xT0xezQGU5xCDJuCPe/giphy.gif' },
-      { label: 'Pensando', url: 'https://media.giphy.com/media/a5viI92PAF89q/giphy.gif' }
+    const GIF_PRESETS = [
+      { title: 'Aprovado', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
+      { title: 'Risada', url: 'https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif' },
+      { title: 'Olá', url: 'https://media.giphy.com/media/l0MYC0LajbaPoEADu/giphy.gif' },
+      { title: 'Chocado', url: 'https://media.giphy.com/media/5VKbvrjxpVJCM/giphy.gif' },
+      { title: 'Comemoração', url: 'https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif' },
+      { title: 'Café', url: 'https://media.giphy.com/media/3oriO0OEd9QIDdllqo/giphy.gif' }
     ];
 
     function renderGifPresets() {
       const grid = document.getElementById('gif-presets-grid');
-      grid.innerHTML = CURATED_GIFS.map((gif) => `
-        <button type="button" onclick="selectPresetGif('${gif.url}', '${gif.label}')"
-          class="group relative rounded-xl overflow-hidden border border-zinc-700/80 hover:border-brand-500 aspect-square bg-surface-850">
-          <img src="${gif.url}" alt="${gif.label}" loading="lazy"
-            onerror="this.src='https://placehold.co/150x150/1e1e28/818cf8?text=${encodeURIComponent(gif.label)}'"
+      if (!grid) return;
+      grid.innerHTML = GIF_PRESETS.map((g) => `
+        <button type="button" onclick="sendGifMessage('${escapeHtml(g.url)}')"
+          class="group relative rounded-xl overflow-hidden border border-zinc-800 hover:border-brand-500 aspect-square bg-surface-950">
+          <img src="${escapeHtml(g.url)}" alt="${escapeHtml(g.title)}" loading="lazy"
             class="w-full h-full object-cover group-hover:scale-105 transition" />
-          <span class="absolute bottom-1 left-1 right-1 text-[10px] font-medium bg-black/70 text-white rounded px-1 py-0.5 truncate">
-            ${gif.label}
-          </span>
         </button>
       `).join('');
     }
 
     function toggleGifPicker() {
-      document.getElementById('gif-picker-panel').classList.toggle('hidden');
-    }
-
-    function selectPresetGif(url, label) {
-      setPendingAttachment({ type: 'gif', url, name: `GIF • ${label}` });
-      toggleGifPicker();
+      const panel = document.getElementById('gif-picker-panel');
+      if (panel) panel.classList.toggle('hidden');
     }
 
     function sendCustomGifUrl() {
       const input = document.getElementById('gif-url-input');
       const url = input.value.trim();
       if (!url) return;
-      setPendingAttachment({ type: 'gif', url, name: 'GIF Externo' });
+      sendGifMessage(url);
       input.value = '';
       toggleGifPicker();
     }
 
-    function handleImageUpload(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 900;
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
-          setPendingAttachment({ type: 'image', url: compressedDataUrl, name: file.name });
-        };
-        img.src = e.target.result;
+    function sendGifMessage(url) {
+      if (!state.session) return;
+      const msg = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        sender: state.session.username,
+        type: 'gif',
+        content: url,
+        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       };
-      reader.readAsDataURL(file);
-      event.target.value = '';
+      dispatchMessage(msg);
+      document.getElementById('gif-picker-panel').classList.add('hidden');
     }
 
     function promptImageUrl() {
@@ -1334,127 +1388,257 @@
       document.getElementById('image-url-modal').classList.add('hidden');
     }
 
-    document.getElementById('image-url-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const input = document.getElementById('external-image-url');
-      const url = input.value.trim();
-      if (url) {
-        setPendingAttachment({ type: 'image', url, name: 'Imagem via Link' });
-        input.value = '';
-        closeImageUrlModal();
+    function handleImageUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2.5 * 1024 * 1024) {
+        showToast('Escolha uma imagem de até 2.5 MB para envio direto via WebRTC.', 'warning');
+        event.target.value = '';
+        return;
       }
-    });
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.pendingAttachment = {
+          type: 'image',
+          dataUrl: reader.result,
+          name: file.name
+        };
+        renderAttachmentPreview();
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
 
-    function setPendingAttachment(attachment) {
-      state.pendingAttachment = attachment;
-      document.getElementById('attachment-preview-img').src = attachment.url;
-      document.getElementById('attachment-preview-name').textContent = attachment.name;
-      document.getElementById('attachment-preview-bar').classList.remove('hidden');
+    function renderAttachmentPreview() {
+      const bar = document.getElementById('attachment-preview-bar');
+      const img = document.getElementById('attachment-preview-img');
+      const name = document.getElementById('attachment-preview-name');
+      if (!state.pendingAttachment) {
+        bar.classList.add('hidden');
+        return;
+      }
+      img.src = state.pendingAttachment.dataUrl;
+      name.textContent = state.pendingAttachment.name || 'imagem';
+      bar.classList.remove('hidden');
     }
 
     function clearPendingAttachment() {
       state.pendingAttachment = null;
-      document.getElementById('attachment-preview-bar').classList.add('hidden');
-      document.getElementById('attachment-preview-img').src = '';
+      renderAttachmentPreview();
     }
 
-    const chatInput = document.getElementById('chat-input');
-    chatInput.addEventListener('input', () => {
-      chatInput.style.height = 'auto';
-      chatInput.style.height = Math.min(chatInput.scrollHeight, 128) + 'px';
-    });
-
-    chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        document.getElementById('chat-form').dispatchEvent(new Event('submit'));
-      }
-    });
-
-    document.getElementById('chat-form').addEventListener('submit', (e) => {
+    function handleChatSubmit(e) {
       e.preventDefault();
-      const text = chatInput.value.trim();
-      const attachment = state.pendingAttachment;
+      if (!state.session) return;
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
 
-      if (!text && !attachment) return;
+      if (state.pendingAttachment) {
+        const imgMsg = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          sender: state.session.username,
+          type: 'image',
+          content: state.pendingAttachment.dataUrl,
+          caption: text || '',
+          timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        };
+        dispatchMessage(imgMsg);
+        clearPendingAttachment();
+        input.value = '';
+        input.style.height = 'auto';
+        return;
+      }
 
-      const msgObj = {
-        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      if (!text) return;
+
+      const firstUrl = extractFirstUrl(text);
+      const msg = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         sender: state.session.username,
-        role: state.session.role,
-        text,
-        attachment,
+        type: 'text',
+        content: text,
+        linkUrl: firstUrl,
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       };
 
-      receiveChatMessage(msgObj, true);
-      broadcastToPeers({ type: 'CHAT_MESSAGE', message: msgObj });
+      dispatchMessage(msg);
+      input.value = '';
+      input.style.height = 'auto';
+    }
 
-      chatInput.value = '';
-      chatInput.style.height = 'auto';
-      clearPendingAttachment();
-    });
+    function dispatchMessage(msg) {
+      receiveChatMessage(msg, true, true, true);
+      broadcastToPeers({ type: 'CHAT_MESSAGE', message: msg });
+    }
 
-    function receiveChatMessage(msg, isOwn = false) {
+    function appendSystemMessage(text) {
+      const container = document.getElementById('chat-messages');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = 'flex justify-center';
+      el.innerHTML = `
+        <span class="px-3 py-1 rounded-full bg-surface-900/90 border border-zinc-800/80 text-[11px] text-zinc-400">
+          ${escapeHtml(text)}
+        </span>
+      `;
+      container.appendChild(el);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function persistMessagesToStorage() {
+      try {
+        const recent = state.messages.slice(-80);
+        localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(recent));
+      } catch (e) {
+        try {
+          localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(state.messages.slice(-25)));
+        } catch {}
+      }
+    }
+
+    async function saveMessageToCloud(msg) {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+      if (msg.type === 'image' && typeof msg.content === 'string' && msg.content.startsWith('data:image')) {
+        return;
+      }
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${state.session?.accessToken || SUPABASE_ANON_KEY}`,
+            'Prefer': 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify({
+            id: msg.id,
+            room_id: FIXED_ROOM_ID,
+            sender: msg.sender,
+            msg_type: msg.type,
+            content: msg.content,
+            link_url: msg.linkUrl || null,
+            created_at_label: msg.timestamp || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          })
+        });
+      } catch {}
+    }
+
+    async function loadCloudRoomMessages() {
+      if (!state.session || !SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+      try {
+        const endpoint = `${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}?room_id=eq.${encodeURIComponent(FIXED_ROOM_ID)}&order=created_at.asc&limit=80`;
+        const res = await fetch(endpoint, {
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${state.session.accessToken || SUPABASE_ANON_KEY}`
+          }
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          let added = 0;
+          rows.forEach((row) => {
+            const msg = {
+              id: row.id,
+              sender: row.sender,
+              type: row.msg_type || 'text',
+              content: row.content,
+              linkUrl: row.link_url || null,
+              timestamp: row.created_at_label || ''
+            };
+            const exists = state.messages.some((m) => m.id === msg.id);
+            if (!exists) {
+              const isMine = msg.sender?.toLowerCase() === state.session.username.toLowerCase();
+              receiveChatMessage(msg, isMine, true, false);
+              added++;
+            }
+          });
+          if (added > 0) {
+            appendSystemMessage(`Sincronizado ${added} mensagem(ns) salvas na sala.`);
+          }
+        }
+      } catch {}
+    }
+
+    async function deleteCloudRoomMessages() {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}?room_id=eq.${encodeURIComponent(FIXED_ROOM_ID)}`, {
+          method: 'DELETE',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${state.session?.accessToken || SUPABASE_ANON_KEY}`
+          }
+        });
+      } catch {}
+    }
+
+    function loadSavedMessages() {
+      try {
+        const raw = localStorage.getItem(STORAGE_MESSAGES_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved) && saved.length > 0) {
+          saved.forEach((msg) => {
+            receiveChatMessage(msg, false, false, false);
+          });
+          appendSystemMessage(`Histórico restaurado (${saved.length} mensagens salvas).`);
+        }
+      } catch {
+        localStorage.removeItem(STORAGE_MESSAGES_KEY);
+      }
+    }
+
+    function receiveChatMessage(msg, isOwn = false, shouldSave = true, shouldSyncCloud = true) {
+      if (!msg || !msg.id) return;
       if (state.messages.some((m) => m.id === msg.id)) return;
       state.messages.push(msg);
+      if (shouldSave) persistMessagesToStorage();
+      if (shouldSyncCloud) saveMessageToCloud(msg);
 
       const container = document.getElementById('chat-messages');
+      if (!container) return;
+
+      const mine = isOwn || (state.session && msg.sender?.toLowerCase() === state.session.username.toLowerCase());
       const wrapper = document.createElement('div');
-      wrapper.className = `flex flex-col ${isOwn ? 'items-end' : 'items-start'}`;
+      wrapper.className = `flex flex-col ${mine ? 'items-end' : 'items-start'} max-w-full`;
 
-      const formattedText = linkifyText(msg.text || '');
-      const firstUrl = extractFirstUrl(msg.text || '');
-
-      let mediaHtml = '';
-      if (msg.attachment && msg.attachment.url) {
-        const badge = msg.attachment.type === 'gif'
-          ? '<span class="absolute top-2 left-2 px-1.5 py-0.5 text-[10px] font-bold bg-black/75 text-white rounded">GIF</span>'
-          : '';
-        mediaHtml = `
-          <div class="relative mt-2 rounded-xl overflow-hidden border border-white/10 max-w-xs sm:max-w-sm bg-black/30">
-            ${badge}
-            <img src="${escapeHtml(msg.attachment.url)}" alt="Mídia enviada" loading="lazy"
-              onerror="this.src='https://placehold.co/320x200/1e1e28/a1a1aa?text=M%C3%ADdia+Indispon%C3%ADvel'"
-              class="w-full h-auto max-h-72 object-contain" />
-          </div>
+      let bodyHtml = '';
+      if (msg.type === 'image') {
+        bodyHtml = `
+          <img src="${escapeHtml(msg.content)}" alt="Imagem enviada" loading="lazy"
+            class="max-w-xs sm:max-w-sm rounded-2xl border border-white/10 object-cover max-h-80" />
+          ${msg.caption ? `<p class="mt-2 text-sm leading-relaxed">${linkifyText(msg.caption)}</p>` : ''}
         `;
-      }
-
-      let linkCardHtml = '';
-      if (firstUrl) {
-        let domain = firstUrl;
-        try { domain = new URL(firstUrl).hostname; } catch {}
-        linkCardHtml = `
-          <a href="${escapeHtml(firstUrl)}" target="_blank" rel="noopener noreferrer"
-            class="mt-2 block p-2.5 rounded-xl bg-black/25 hover:bg-black/40 border border-white/10 transition">
-            <div class="flex items-center gap-2 text-xs text-brand-300 font-medium truncate">
-              <i data-lucide="external-link" class="w-3.5 h-3.5 shrink-0"></i>
-              <span class="truncate">${escapeHtml(domain)}</span>
-            </div>
-            <p class="text-[11px] text-zinc-400 truncate mt-0.5">${escapeHtml(firstUrl)}</p>
-          </a>
+      } else if (msg.type === 'gif') {
+        bodyHtml = `
+          <img src="${escapeHtml(msg.content)}" alt="GIF" loading="lazy"
+            class="max-w-xs rounded-2xl border border-white/10 object-cover max-h-64" />
         `;
+      } else {
+        bodyHtml = `<p class="text-sm leading-relaxed whitespace-pre-wrap break-words">${linkifyText(msg.content)}</p>`;
+        if (msg.linkUrl) {
+          bodyHtml += `
+            <a href="${escapeHtml(msg.linkUrl)}" target="_blank" rel="noopener noreferrer"
+              class="mt-2 flex items-center gap-2 p-2.5 rounded-xl bg-black/25 border border-white/10 hover:bg-black/40 transition text-xs">
+              <i data-lucide="external-link" class="w-4 h-4 shrink-0"></i>
+              <span class="truncate">${escapeHtml(msg.linkUrl)}</span>
+            </a>
+          `;
+        }
       }
-
-      const adminCrown = msg.role === 'admin'
-        ? '<span class="px-1.5 py-0.2 text-[10px] rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Admin</span>'
-        : '';
 
       wrapper.innerHTML = `
-        <div class="flex items-center gap-1.5 mb-1 px-1">
-          <span class="text-xs font-semibold ${isOwn ? 'text-brand-300' : 'text-zinc-300'}">${escapeHtml(msg.sender)}</span>
-          ${adminCrown}
-          <span class="text-[10px] text-zinc-500">${escapeHtml(msg.timestamp)}</span>
+        <div class="flex items-center gap-2 mb-1 px-1">
+          <span class="text-[11px] font-semibold ${mine ? 'text-brand-400' : 'text-zinc-300'}">${escapeHtml(msg.sender || 'Amigo')}</span>
+          <span class="text-[10px] text-zinc-500">${escapeHtml(msg.timestamp || '')}</span>
         </div>
-        <div class="max-w-[85%] sm:max-w-lg px-4 py-2.5 rounded-2xl ${
-          isOwn
-            ? 'bg-gradient-to-br from-brand-600 to-indigo-600 text-white rounded-tr-sm shadow-md shadow-brand-600/15'
-            : 'bg-surface-850 border border-zinc-800/90 text-zinc-100 rounded-tl-sm'
+        <div class="px-4 py-2.5 rounded-2xl max-w-[85%] sm:max-w-md shadow-md ${
+          mine
+            ? 'bg-gradient-to-br from-brand-600 to-indigo-600 text-white rounded-tr-sm'
+            : 'bg-surface-850 border border-zinc-800 text-zinc-100 rounded-tl-sm'
         }">
-          ${msg.text ? `<p class="text-sm whitespace-pre-wrap break-words leading-relaxed">${formattedText}</p>` : ''}
-          ${mediaHtml}
-          ${linkCardHtml}
+          ${bodyHtml}
         </div>
       `;
 
@@ -1463,21 +1647,8 @@
       lucide.createIcons();
     }
 
-    function appendSystemMessage(text) {
-      const container = document.getElementById('chat-messages');
-      const div = document.createElement('div');
-      div.className = 'flex justify-center';
-      div.innerHTML = `
-        <div class="px-3.5 py-1.5 rounded-full bg-surface-900/90 border border-zinc-800 text-[11px] text-zinc-400">
-          ${escapeHtml(text)}
-        </div>
-      `;
-      container.appendChild(div);
-      container.scrollTop = container.scrollHeight;
-    }
-
     // =========================================================================
-    // 6. PAINEL ADMIN (/admin) - EXCLUSIVO PARA MIG
+    // 6. PAINEL DE ADMINISTRAÇÃO (/admin) - EXCLUSIVO PARA MIG
     // =========================================================================
     function renderAdminDashboard() {
       const totalOnline = 1 + state.connections.size;
@@ -1496,16 +1667,26 @@
       `;
 
       state.connections.forEach((info, peerId) => {
+        const hasVideoPerm = state.videoTesters.has(info.username.toLowerCase());
         html += `
-          <div class="flex items-center justify-between p-3.5 rounded-2xl bg-surface-850 border border-zinc-800">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-surface-850 border border-zinc-800">
             <div>
-              <p class="text-sm font-semibold text-white">${escapeHtml(info.username)}</p>
+              <p class="text-sm font-semibold text-white flex items-center gap-2">
+                ${escapeHtml(info.username)}
+                ${hasVideoPerm ? '<span class="px-2 py-0.5 text-[10px] rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Vídeo Liberado</span>' : ''}
+              </p>
               <p class="text-xs font-mono text-zinc-400">${escapeHtml(peerId)} • Entrou às ${info.connectedAt}</p>
             </div>
-            <button type="button" onclick="adminKickAndBan('${escapeHtml(peerId)}', '${escapeHtml(info.username)}')"
-              class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
-              Expulsar e Banir
-            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="adminToggleVideoTester('${escapeHtml(info.username)}')"
+                class="px-3 py-1.5 rounded-xl ${hasVideoPerm ? 'bg-amber-500/15 border-amber-500/30 text-amber-300' : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'} border text-xs font-medium transition">
+                ${hasVideoPerm ? 'Revogar Vídeo' : 'Liberar Vídeo'}
+              </button>
+              <button type="button" onclick="adminKickAndBan('${escapeHtml(peerId)}', '${escapeHtml(info.username)}')"
+                class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
+                Banir
+              </button>
+            </div>
           </div>
         `;
       });
@@ -1515,26 +1696,85 @@
       }
 
       peersContainer.innerHTML = html;
+      renderVideoTestersList();
       renderAuditLogs();
     }
 
+    function adminAddVideoTester(event) {
+      event.preventDefault();
+      const input = document.getElementById('video-tester-input');
+      const name = input.value.trim();
+      if (!name) return;
+      state.videoTesters.add(name.toLowerCase());
+      syncVideoTestersAndSave();
+      input.value = '';
+      addAuditLog(`Admin Mig liberou chamada de vídeo para "${name}".`);
+      showToast(`Chamada de vídeo liberada para ${name}!`, 'success');
+      renderAdminDashboard();
+    }
+
+    function adminToggleVideoTester(username) {
+      const key = username.toLowerCase();
+      if (state.videoTesters.has(key)) {
+        state.videoTesters.delete(key);
+        addAuditLog(`Admin Mig revogou vídeo de "${username}".`);
+        showToast(`Permissão de vídeo removida de ${username}.`, 'info');
+      } else {
+        state.videoTesters.add(key);
+        addAuditLog(`Admin Mig liberou vídeo para "${username}".`);
+        showToast(`Chamada de vídeo liberada para ${username}!`, 'success');
+      }
+      syncVideoTestersAndSave();
+      renderAdminDashboard();
+    }
+
+    function syncVideoTestersAndSave() {
+      const list = Array.from(state.videoTesters);
+      localStorage.setItem(STORAGE_VIDEO_TESTERS_KEY, JSON.stringify(list));
+      broadcastToPeers({ type: 'SYNC_VIDEO_TESTERS', testers: list });
+    }
+
+    function renderVideoTestersList() {
+      const container = document.getElementById('admin-video-testers-list');
+      if (!container) return;
+      if (state.videoTesters.size === 0) {
+        container.innerHTML = '<span class="text-[11px] text-zinc-500">Nenhum testador externo adicionado ainda.</span>';
+        return;
+      }
+      container.innerHTML = Array.from(state.videoTesters).map((name) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300">
+          <span>${escapeHtml(name)}</span>
+          <button type="button" onclick="adminToggleVideoTester('${escapeHtml(name)}')" class="hover:text-white" title="Remover">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        </span>
+      `).join('');
+      lucide.createIcons();
+    }
+
     function adminKickAndBan(peerId, username) {
-      const target = state.connections.get(peerId);
-      if (target && target.conn) {
-        target.conn.send({ type: 'KICKED', reason: 'Você foi removido e banido pelo administrador Mig.' });
-        setTimeout(() => target.conn.close(), 200);
+      const entry = state.connections.get(peerId);
+      if (entry && entry.conn) {
+        try {
+          entry.conn.send({ type: 'BANNED' });
+          setTimeout(() => entry.conn.close(), 200);
+        } catch {}
       }
       state.connections.delete(peerId);
-      state.bannedUsers.add(username.toLowerCase());
-      localStorage.setItem('triop2p_banned', JSON.stringify(Array.from(state.bannedUsers)));
-      addAuditLog(`Admin Mig expulsou e baniu "${username}" (${peerId}).`);
-      showToast(`${username} foi desconectado e banido.`, 'success');
+      if (username) {
+        state.bannedUsers.add(username.toLowerCase());
+        localStorage.setItem('triop2p_banned', JSON.stringify(Array.from(state.bannedUsers)));
+      }
+      addAuditLog(`Admin Mig baniu e desconectou "${username}".`);
+      showToast(`${username} foi banido da sala.`, 'info');
       renderPeersList();
       renderAdminDashboard();
     }
 
     function adminClearChatHistory() {
       state.messages = [];
+      localStorage.removeItem(STORAGE_MESSAGES_KEY);
+      deleteCloudRoomMessages();
       document.getElementById('chat-messages').innerHTML = '';
       appendSystemMessage('Histórico limpo pelo administrador Mig.');
       broadcastToPeers({ type: 'ADMIN_CLEAR_HISTORY' });
@@ -1628,4 +1868,3 @@
   </script>
 </body>
 </html>
-```
