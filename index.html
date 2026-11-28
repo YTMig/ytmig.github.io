@@ -1,20 +1,21 @@
+```html
 <!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TrioP2P • Chat Privado para 3 Amigos</title>
-  <!-- Tailwind CSS para estilização responsiva e moderna -->
+  <title>TrioP2P • Sala Fixa (Mig, Jão & Davi)</title>
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Fonte Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <!-- PeerJS para conexões WebRTC P2P reais entre navegadores -->
+  <!-- PeerJS para conexões WebRTC P2P (Dados + Vídeo) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <!-- Supabase JS SDK para Autenticação Segura no Backend -->
+  <!-- Supabase JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Lucide Icons para ícones vetoriais limpos -->
+  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <script>
@@ -27,11 +28,11 @@
           },
           colors: {
             surface: {
-              950: '#09090b',
-              900: '#111115',
-              850: '#16161d',
-              800: '#1e1e28',
-              700: '#2a2a38',
+              950: '#07070a',
+              900: '#0f1016',
+              850: '#151720',
+              800: '#1c1f2b',
+              700: '#282c3d',
             },
             brand: {
               500: '#6366f1',
@@ -46,53 +47,58 @@
 </head>
 <body class="bg-surface-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-brand-500 selection:text-white overflow-x-hidden">
 
-  <!-- Barra de Notificação Flutuante (Toast / Message Box) -->
+  <!-- Barra de Notificação Flutuante -->
   <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- ===================================================================== -->
-  <!-- TELA 1: AUTENTICAÇÃO (LOGIN / CRIAR CONTA + CONFIGURAÇÃO DE SERVIDOR) -->
+  <!-- TELA 1: AUTENTICAÇÃO (LOGIN EXCLUSIVO VIA SUPABASE AUTH)              -->
   <!-- ===================================================================== -->
-  <main id="view-auth" class="flex-1 flex items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-md bg-surface-900 border border-zinc-800/90 rounded-2xl shadow-2xl overflow-hidden">
-      <!-- Cabeçalho -->
-      <div class="p-6 sm:p-8 pb-5 text-center border-b border-zinc-800/70 bg-gradient-to-b from-brand-600/10 to-transparent">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-600/20 border border-brand-500/30 text-brand-400 mb-4">
-          <i data-lucide="shield-check" class="w-6 h-6"></i>
+  <main id="view-auth" class="flex-1 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+    <!-- Glow decorativo de fundo -->
+    <div class="absolute -top-32 -left-32 w-96 h-96 bg-brand-600/15 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+    <div class="w-full max-w-md bg-surface-900/90 backdrop-blur-xl border border-zinc-800/90 rounded-3xl shadow-2xl overflow-hidden relative z-10">
+      <div class="p-6 sm:p-8 pb-6 text-center border-b border-zinc-800/70 bg-gradient-to-b from-brand-600/15 to-transparent">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600/20 border border-brand-500/30 text-brand-400 mb-4 shadow-lg shadow-brand-600/10">
+          <i data-lucide="shield-check" class="w-7 h-7"></i>
         </div>
         <h1 class="text-2xl font-bold tracking-tight text-white">TrioP2P</h1>
-        <p class="text-sm text-zinc-400 mt-1">Acesso exclusivo para os 3 membros autorizados</p>
+        <p class="text-xs sm:text-sm text-zinc-400 mt-1">Sala Privada • Mig, Jão & Davi</p>
+        <div class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-850 border border-zinc-800 text-[11px] font-mono text-brand-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          triop2p-mig-jao-davi
+        </div>
       </div>
 
-      <!-- Formulário de Autenticação -->
       <form id="auth-form" class="p-6 sm:p-8 space-y-4">
-        <!-- Alerta de Erro ou Sucesso -->
-        <div id="auth-alert" class="hidden rounded-xl p-3.5 text-sm border flex items-start gap-2.5">
+        <div id="auth-alert" class="hidden rounded-2xl p-3.5 text-sm border flex items-start gap-2.5">
           <i id="auth-alert-icon" data-lucide="alert-circle" class="w-4 h-4 mt-0.5 shrink-0"></i>
           <span id="auth-alert-text" class="leading-snug"></span>
         </div>
 
         <div>
           <label for="auth-username" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-            Usuário (Apelido no Chat)
+            Seu Apelido
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
               <i data-lucide="user" class="w-4 h-4"></i>
             </span>
-            <input id="auth-username" type="text" required autocomplete="username" placeholder="Ex: Mig"
+            <input id="auth-username" type="text" required autocomplete="username" placeholder="Mig, Jão ou Davi"
               class="w-full pl-10 pr-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" />
           </div>
         </div>
 
-        <div id="auth-email-group">
+        <div>
           <label for="auth-email" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-            E-mail da Conta (Supabase Auth)
+            E-mail Cadastrado
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
               <i data-lucide="mail" class="w-4 h-4"></i>
             </span>
-            <input id="auth-email" type="email" required autocomplete="email" placeholder="mig@exemplo.com"
+            <input id="auth-email" type="email" required autocomplete="email" placeholder="seuemail@exemplo.com"
               class="w-full pl-10 pr-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" />
           </div>
         </div>
@@ -114,10 +120,9 @@
           </div>
         </div>
 
-        <!-- Botão Submit -->
         <button id="auth-submit-btn" type="submit"
-          class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-500 active:bg-brand-600 text-white font-medium text-sm rounded-xl shadow-lg shadow-brand-600/20 transition flex items-center justify-center gap-2">
-          <span id="auth-submit-text">Validar no Servidor e Entrar</span>
+          class="w-full py-3 px-4 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-brand-600/25 transition flex items-center justify-center gap-2 mt-2">
+          <span>Entrar na Sala Fixa</span>
           <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </form>
@@ -125,36 +130,43 @@
   </main>
 
   <!-- ===================================================================== -->
-  <!-- TELA 2: CHAT P2P ENTRE OS 3 AMIGOS                                    -->
+  <!-- TELA 2: CHAT P2P (SALA FIXA: triop2p-mig-jao-davi)                    -->
   <!-- ===================================================================== -->
   <div id="view-chat" class="hidden flex-1 flex flex-col h-screen max-h-screen overflow-hidden">
     <!-- Topbar -->
-    <header class="h-16 px-4 sm:px-6 bg-surface-900 border-b border-zinc-800/90 flex items-center justify-between shrink-0 z-20">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
+    <header class="h-16 px-4 sm:px-6 bg-surface-900/95 backdrop-blur-md border-b border-zinc-800/90 flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-600/30 to-indigo-600/10 border border-brand-500/30 flex items-center justify-center text-brand-400 shrink-0">
           <i data-lucide="radio" class="w-5 h-5"></i>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-semibold text-white text-sm sm:text-base">Sala TrioP2P</h1>
-            <span id="room-capacity-badge" class="px-2 py-0.5 text-xs font-medium rounded-full bg-brand-500/15 text-brand-300 border border-brand-500/25">
+            <h1 class="font-bold text-white text-sm sm:text-base truncate">TrioP2P</h1>
+            <span id="room-capacity-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-brand-500/15 text-brand-300 border border-brand-500/25 shrink-0">
               1 / 3 online
             </span>
           </div>
-          <p id="p2p-status-text" class="text-xs text-zinc-400 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-            Inicializando nó WebRTC...
+          <p id="p2p-status-text" class="text-xs text-zinc-400 flex items-center gap-1.5 truncate">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+            Conectando à sala fixa...
           </p>
         </div>
       </div>
 
       <!-- Ações da Barra Superior -->
-      <div class="flex items-center gap-2">
-        <!-- Botão Convidar / Conectar Peer -->
-        <button type="button" onclick="openPeerModal()"
-          class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-zinc-700/80 text-xs sm:text-sm font-medium text-zinc-200 flex items-center gap-1.5 transition">
-          <i data-lucide="user-plus" class="w-4 h-4 text-brand-400"></i>
-          <span class="hidden sm:inline">Conectar Amigo</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Botão Reconectar Sala Fixa -->
+        <button type="button" onclick="reconnectFixedRoom()" title="Sincronizar novamente com a sala fixa"
+          class="p-2 sm:px-3 sm:py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4 text-brand-400"></i>
+          <span class="hidden md:inline">Sincronizar</span>
+        </button>
+
+        <!-- Botão Chamada de Vídeo (EXCLUSIVO ADMIN / TESTE) -->
+        <button id="admin-video-call-btn" type="button" onclick="startAdminVideoCall()" title="Iniciar chamada de vídeo (Modo Teste Admin)"
+          class="hidden px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs sm:text-sm font-medium text-emerald-300 flex items-center gap-1.5 transition">
+          <i data-lucide="video" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Vídeo (Admin)</span>
         </button>
 
         <!-- Botão Painel Admin (Exclusivo para Mig) -->
@@ -165,7 +177,7 @@
         </button>
 
         <!-- Perfil e Logout -->
-        <div class="flex items-center gap-2 pl-2 border-l border-zinc-800">
+        <div class="flex items-center gap-2.5 pl-2 border-l border-zinc-800">
           <div class="hidden md:flex flex-col items-end">
             <span id="header-username" class="text-xs font-semibold text-white">Usuário</span>
             <span id="header-role" class="text-[11px] text-zinc-400">Membro</span>
@@ -178,63 +190,100 @@
       </div>
     </header>
 
-    <!-- Corpo Principal: Sidebar de Membros + Área de Mensagens -->
+    <!-- Corpo Principal -->
     <div class="flex-1 flex overflow-hidden">
-      <!-- Sidebar de Membros P2P (Desktop) -->
+      <!-- Sidebar de Membros (Desktop) -->
       <aside class="hidden lg:flex w-72 bg-surface-900/70 border-r border-zinc-800/80 flex-col justify-between p-4 shrink-0">
-        <div class="space-y-4">
+        <div class="space-y-5">
           <div>
             <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3 flex items-center justify-between">
-              <span>Participantes (Máx. 3)</span>
-              <span class="text-zinc-500 font-mono text-[11px]">MESH P2P</span>
+              <span>Membros da Sala</span>
+              <span class="text-brand-400 font-mono text-[11px]">3 VAGAS</span>
             </h2>
-            <ul id="peers-list-desktop" class="space-y-2">
-              <!-- Preenchido via JS -->
-            </ul>
+            <ul id="peers-list-desktop" class="space-y-2.5"></ul>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-surface-950/80 border border-zinc-800/90 space-y-2">
+          <div class="p-3.5 rounded-2xl bg-surface-950/90 border border-zinc-800/90 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-zinc-300">Seu ID Peer P2P</span>
-              <button type="button" onclick="copyMyPeerId()" class="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1">
+              <span class="text-xs font-medium text-zinc-300">ID da Sala Fixa</span>
+              <button type="button" onclick="copyFixedRoomId()" class="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1">
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar
               </button>
             </div>
-            <div id="my-peer-id-display" class="text-xs font-mono bg-surface-900 px-2.5 py-2 rounded-lg border border-zinc-800 text-zinc-300 truncate select-all">
-              gerando-id...
+            <div class="text-xs font-mono bg-surface-900 px-3 py-2 rounded-xl border border-zinc-800 text-brand-300 truncate select-all">
+              triop2p-mig-jao-davi
             </div>
             <p class="text-[11px] text-zinc-500 leading-relaxed">
-              Envie este ID ou link direto aos seus 2 amigos para estabelecer túnel WebRTC direto sem servidor intermediário.
+              Conexão automática ativada. Assim que Mig, Jão ou Davi fizerem login, entram direto nesta sala.
             </p>
           </div>
         </div>
 
-        <div class="p-3 rounded-xl bg-brand-600/10 border border-brand-500/20 text-xs text-zinc-300 space-y-1">
-          <div class="font-medium text-brand-300 flex items-center gap-1.5">
-            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Privacidade P2P
+        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-brand-600/15 to-transparent border border-brand-500/20 text-xs text-zinc-300 space-y-1">
+          <div class="font-semibold text-brand-300 flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Túnel Direto WebRTC
           </div>
           <p class="text-[11px] text-zinc-400 leading-relaxed">
-            Mensagens, fotos e GIFs trafegam diretamente entre os navegadores conectados via DataChannel.
+            Mensagens, fotos, GIFs e vídeo trafegam diretamente entre os navegadores sem histórico em servidor.
           </p>
         </div>
       </aside>
 
-      <!-- Área Central de Conversa -->
+      <!-- Área Central de Conversa + Overlay de Vídeo -->
       <section class="flex-1 flex flex-col bg-surface-950 relative overflow-hidden">
         <!-- Barra compacta de participantes no Mobile -->
-        <div class="lg:hidden px-4 py-2 bg-surface-900/90 border-b border-zinc-800 flex items-center justify-between gap-2 overflow-x-auto">
+        <div class="lg:hidden px-4 py-2 bg-surface-900/90 border-b border-zinc-800 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
           <div id="peers-list-mobile" class="flex items-center gap-2"></div>
-          <button type="button" onclick="copyMyPeerId()" class="text-xs text-brand-400 font-mono shrink-0">
-            Copiar ID
-          </button>
+          <span class="text-[11px] font-mono text-zinc-500 shrink-0">triop2p-mig-jao-davi</span>
+        </div>
+
+        <!-- Painel de Chamada de Vídeo P2P (Ativo durante chamada) -->
+        <div id="video-call-drawer" class="hidden bg-surface-900/95 border-b border-zinc-800 p-3 sm:p-4 shrink-0 z-10">
+          <div class="max-w-5xl mx-auto space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                <span class="text-xs font-semibold text-white">Chamada de Vídeo P2P</span>
+                <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  TESTE ADMIN
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="toggle-mic-btn" type="button" onclick="toggleCallMic()" title="Mutar/Ativar Microfone"
+                  class="p-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-200 border border-zinc-700 transition">
+                  <i data-lucide="mic" class="w-4 h-4"></i>
+                </button>
+                <button id="toggle-cam-btn" type="button" onclick="toggleCallCam()" title="Ligar/Desligar Câmera"
+                  class="p-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-200 border border-zinc-700 transition">
+                  <i data-lucide="video" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="endVideoCall()" title="Encerrar Chamada"
+                  class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="phone-off" class="w-4 h-4"></i>
+                  <span>Encerrar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Grade de Vídeos -->
+            <div id="video-streams-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <!-- Vídeo Local -->
+              <div class="relative rounded-2xl overflow-hidden bg-surface-950 border border-zinc-800 aspect-video">
+                <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover scale-x-[-1]"></video>
+                <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">
+                  Você (Câmera Local)
+                </span>
+              </div>
+              <!-- Vídeos Remotos serão inseridos aqui -->
+            </div>
+          </div>
         </div>
 
         <!-- Lista de Mensagens -->
         <div id="chat-messages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          <!-- Mensagem de Boas-Vindas do Sistema -->
           <div class="flex justify-center">
-            <div class="px-4 py-2 rounded-full bg-surface-900 border border-zinc-800 text-xs text-zinc-400 text-center">
-              Sala P2P iniciada. Conecte até 2 amigos usando <strong class="text-zinc-200">Conectar Amigo</strong>.
+            <div class="px-4 py-2 rounded-full bg-surface-900 border border-zinc-800/90 text-xs text-zinc-400 text-center shadow-sm">
+              Conectado à sala fixa <strong class="text-brand-300 font-mono">triop2p-mig-jao-davi</strong>. Aguardando os amigos entrarem.
             </div>
           </div>
         </div>
@@ -248,16 +297,14 @@
             </button>
           </div>
           <div class="flex gap-2 mb-3">
-            <input id="gif-url-input" type="url" placeholder="Cole a URL de um .gif ou selecione abaixo..."
+            <input id="gif-url-input" type="url" placeholder="Cole a URL de um .gif ou escolha abaixo..."
               class="flex-1 px-3 py-1.5 bg-surface-850 border border-zinc-700 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
             <button type="button" onclick="sendCustomGifUrl()"
               class="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-medium rounded-xl transition">
               Enviar
             </button>
           </div>
-          <div id="gif-presets-grid" class="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
-            <!-- GIFs curados inseridos via JS -->
-          </div>
+          <div id="gif-presets-grid" class="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1"></div>
         </div>
 
         <!-- Barra de Pré-visualização de Anexo antes do Envio -->
@@ -275,7 +322,7 @@
         </div>
 
         <!-- Input de Composição de Mensagem -->
-        <footer class="p-3 sm:p-4 bg-surface-900 border-t border-zinc-800/90 shrink-0">
+        <footer class="p-3 sm:p-4 bg-surface-900/95 backdrop-blur-md border-t border-zinc-800/90 shrink-0">
           <form id="chat-form" class="flex items-end gap-2 max-w-5xl mx-auto">
             <!-- Upload de Imagem -->
             <label for="image-file-input" title="Enviar imagem do dispositivo"
@@ -298,7 +345,7 @@
 
             <!-- Campo de Texto -->
             <div class="flex-1 relative">
-              <textarea id="chat-input" rows="1" placeholder="Escreva uma mensagem, cole um link ou envie mídia..."
+              <textarea id="chat-input" rows="1" placeholder="Mensagem para Mig, Jão & Davi..."
                 class="w-full px-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-2xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 resize-none max-h-32 leading-relaxed"></textarea>
             </div>
 
@@ -315,10 +362,9 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- TELA 3: PAINEL DE ADMINISTRAÇÃO (/admin ou #/admin) - EXCLUSIVO MIG   -->
+  <!-- TELA 3: PAINEL DE ADMINISTRAÇÃO (/admin) - EXCLUSIVO MIG              -->
   <!-- ===================================================================== -->
   <div id="view-admin" class="hidden flex-1 flex flex-col min-h-screen bg-surface-950">
-    <!-- Topbar Admin -->
     <header class="h-16 px-4 sm:px-8 bg-surface-900 border-b border-amber-500/20 flex items-center justify-between sticky top-0 z-20">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
@@ -331,7 +377,7 @@
               ROTA /admin
             </span>
           </div>
-          <p class="text-xs text-zinc-400">Acesso privilegiado verificado para <strong class="text-amber-300">Mig</strong></p>
+          <p class="text-xs text-zinc-400">Controle da sala fixa <code class="text-amber-300">triop2p-mig-jao-davi</code></p>
         </div>
       </div>
 
@@ -348,7 +394,6 @@
       </div>
     </header>
 
-    <!-- Conteúdo do Painel Administrativo -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-8 space-y-6">
       <!-- Cards de Métricas -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -358,7 +403,7 @@
             <i data-lucide="users" class="w-4 h-4 text-brand-400"></i>
           </div>
           <p id="admin-stat-peers" class="text-2xl font-bold text-white mt-2">1 / 3 Peers</p>
-          <p class="text-xs text-zinc-500 mt-1">Limite rígido de 3 conexões simultâneas</p>
+          <p class="text-xs text-zinc-500 mt-1">Sala fixa: triop2p-mig-jao-davi</p>
         </div>
 
         <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
@@ -367,52 +412,47 @@
             <i data-lucide="messages-square" class="w-4 h-4 text-emerald-400"></i>
           </div>
           <p id="admin-stat-messages" class="text-2xl font-bold text-white mt-2">0</p>
-          <p class="text-xs text-zinc-500 mt-1">Armazenadas apenas em memória P2P</p>
+          <p class="text-xs text-zinc-500 mt-1">Tráfego direto P2P sem banco</p>
         </div>
 
         <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
           <div class="flex items-center justify-between text-zinc-400 text-xs font-medium uppercase">
-            <span>Status do Backend Auth</span>
-            <i data-lucide="server" class="w-4 h-4 text-amber-400"></i>
+            <span>Chamada de Vídeo</span>
+            <i data-lucide="video" class="w-4 h-4 text-amber-400"></i>
           </div>
-          <p id="admin-stat-backend" class="text-lg font-bold text-emerald-400 mt-2 truncate">Conectado (Sandbox)</p>
-          <p class="text-xs text-zinc-500 mt-1">Validação via token de sessão</p>
+          <p class="text-lg font-bold text-amber-300 mt-2">Restrita a Admin</p>
+          <p class="text-xs text-zinc-500 mt-1">Modo de teste exclusivo para Mig</p>
         </div>
       </div>
 
-      <!-- Grid Principal Admin -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Gerenciamento dos 3 Membros / Peers -->
         <section class="p-6 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h2 class="text-base font-semibold text-white">Gerenciar Membros da Sala P2P</h2>
-              <p class="text-xs text-zinc-400">Desconecte ou bloqueie peers conectados à malha</p>
+              <h2 class="text-base font-semibold text-white">Gerenciar Membros Conectados</h2>
+              <p class="text-xs text-zinc-400">Desconecte ou bloqueie peers da sala fixa</p>
             </div>
             <span class="px-2.5 py-1 rounded-lg bg-surface-850 border border-zinc-700 text-xs font-mono text-zinc-300">
               Máx: 3
             </span>
           </div>
 
-          <div id="admin-peers-container" class="space-y-2.5">
-            <!-- Renderizado dinamicamente -->
-          </div>
+          <div id="admin-peers-container" class="space-y-2.5"></div>
 
           <div class="pt-3 border-t border-zinc-800 flex flex-wrap gap-2">
             <button type="button" onclick="adminClearChatHistory()"
               class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
-              Limpar Histórico Local e Remoto
+              Limpar Histórico da Sala
             </button>
             <button type="button" onclick="adminResetBans()"
               class="px-3.5 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition">
               <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-              Resetar Lista de Banidos
+              Resetar Banimentos
             </button>
           </div>
         </section>
 
-        <!-- Log de Auditoria do Painel Admin -->
         <section class="p-6 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
           <div>
             <h2 class="text-base font-semibold text-white">Auditoria e Segurança Supabase</h2>
@@ -420,64 +460,17 @@
           </div>
 
           <div class="p-3.5 rounded-xl bg-surface-950 border border-zinc-800 text-xs text-zinc-400 space-y-1.5">
-            <p class="text-zinc-200 font-medium">Gerenciamento de Contas</p>
-            <p>As contas dos 3 amigos são criadas e gerenciadas exclusivamente pelo painel administrativo do Supabase Auth.</p>
+            <p class="text-zinc-200 font-medium">Status da Sala Fixa & Vídeo</p>
+            <p>ID Principal: <code class="text-brand-300">triop2p-mig-jao-davi</code> • Chamada de vídeo habilitada somente para contas com privilégio de administrador.</p>
           </div>
 
-          <!-- Log de Auditoria Admin -->
           <div class="pt-2">
             <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">Log de Auditoria da Sessão</h3>
-            <div id="admin-audit-log" class="h-44 overflow-y-auto p-3 rounded-xl bg-surface-950 border border-zinc-800 font-mono text-[11px] text-zinc-400 space-y-1">
-              <!-- Logs inseridos via JS -->
-            </div>
+            <div id="admin-audit-log" class="h-44 overflow-y-auto p-3 rounded-xl bg-surface-950 border border-zinc-800 font-mono text-[11px] text-zinc-400 space-y-1"></div>
           </div>
         </section>
       </div>
     </main>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- MODAL: CONECTAR A UM AMIGO P2P (WEBRTC PEERJS)                        -->
-  <!-- ===================================================================== -->
-  <div id="peer-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-surface-900 border border-zinc-800 rounded-2xl shadow-2xl p-6 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-white flex items-center gap-2">
-          <i data-lucide="link" class="w-4 h-4 text-brand-400"></i> Conectar Amigo via P2P
-        </h3>
-        <button type="button" onclick="closePeerModal()" class="text-zinc-400 hover:text-white p-1">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-
-      <div class="p-3.5 rounded-xl bg-surface-950 border border-zinc-800 space-y-2">
-        <span class="text-xs text-zinc-400 block">Seu ID Peer para compartilhar:</span>
-        <div class="flex items-center gap-2">
-          <code id="modal-my-peer-id" class="flex-1 text-xs font-mono text-brand-300 bg-surface-900 px-3 py-2 rounded-lg border border-zinc-800 truncate">
-            ...
-          </code>
-          <button type="button" onclick="copyMyPeerId()" class="px-3 py-2 rounded-lg bg-surface-800 hover:bg-surface-700 text-xs font-medium text-white">
-            Copiar
-          </button>
-        </div>
-        <button type="button" onclick="copyInviteLink()" class="w-full py-1.5 rounded-lg bg-brand-600/15 hover:bg-brand-600/25 text-brand-300 border border-brand-500/30 text-xs font-medium transition">
-          Copiar Link de Convite Direto
-        </button>
-      </div>
-
-      <form id="connect-peer-form" class="space-y-3">
-        <div>
-          <label for="remote-peer-id-input" class="block text-xs font-medium text-zinc-400 mb-1">
-            Ou cole o ID Peer de um amigo (máx. 2 amigos conectados):
-          </label>
-          <input id="remote-peer-id-input" type="text" required placeholder="Ex: triop2p-abc123xyz"
-            class="w-full px-3.5 py-2.5 bg-surface-850 border border-zinc-700 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
-        </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-medium text-sm transition">
-          Estabelecer Conexão P2P
-        </button>
-      </form>
-    </div>
   </div>
 
   <!-- ===================================================================== -->
@@ -502,31 +495,37 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- LÓGICA DA APLICAÇÃO (AUTH API + ROTEADOR /admin + WEBRTC P2P MESH)    -->
+  <!-- LÓGICA DA APLICAÇÃO (SUPABASE + SALA FIXA + VÍDEO ADMIN + ROTA /admin) -->
   <!-- ===================================================================== -->
   <script>
     /**
-     * CONFIGURAÇÃO DO SUPABASE AUTH
-     * Cole a sua chave pública (Anon / Publishable Key) na constante SUPABASE_ANON_KEY abaixo
-     * antes de subir o arquivo index.html para o GitHub Pages.
+     * CONFIGURAÇÃO DO SUPABASE AUTH E SALA FIXA
+     * Cole a sua chave pública (Anon / Publishable Key) na constante SUPABASE_ANON_KEY abaixo.
      */
-    const MAX_ROOM_MEMBERS = 5; // Você + 2 amigos = 3 pessoas
+    const MAX_ROOM_MEMBERS = 3;
+    const FIXED_ROOM_ID = 'triop2p-mig-jao-davi';
     const SUPABASE_URL = 'https://vsmytujgkkrszclplxsy.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_FK8Uqmg5CXutHiftHqpAPQ_hXul-wZN';
+    const SUPABASE_ANON_KEY = 'COLE_SUA_SUPABASE_ANON_KEY_AQUI';
 
     const state = {
-      session: null,     // { token, username, email, role, userId, verifiedAt }
+      session: null,
       supabaseClient: null,
       peer: null,
       myPeerId: '',
+      isRoomHost: false,
       connections: new Map(), // peerId -> { conn, username, role, connectedAt }
       bannedUsers: new Set(JSON.parse(localStorage.getItem('triop2p_banned') || '[]')),
       messages: [],
-      pendingAttachment: null, // { type: 'image'|'gif', url, name }
-      broadcastChannel: null,  // Sincronização local entre abas para testes instantâneos
-      auditLogs: []
+      pendingAttachment: null,
+      broadcastChannel: null,
+      auditLogs: [],
+      // Estado da Chamada de Vídeo (Admin)
+      localStream: null,
+      mediaCalls: new Map(), // peerId -> MediaConnection
+      micEnabled: true,
+      camEnabled: true
     };
-// ... existing code ... -->
+
     window.addEventListener('DOMContentLoaded', async () => {
       lucide.createIcons();
       renderGifPresets();
@@ -539,15 +538,12 @@
     });
 
     // =========================================================================
-    // 2. SISTEMA DE AUTENTICAÇÃO VIA SUPABASE AUTH (BACKEND EXTERNO)
+    // 1. AUTENTICAÇÃO VIA SUPABASE AUTH
     // =========================================================================
     function initSupabaseClient() {
-      const hasValidKey = SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('COLE_SUA_SUPABASE');
+      const hasValidKey = SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('  sb_publishable_FK8Uqmg5CXutHiftHqpAPQ_hXul-wZN');
       if (SUPABASE_URL && hasValidKey && window.supabase) {
-        state.supabaseClient = window.supabase.createClient(
-          SUPABASE_URL,
-          SUPABASE_ANON_KEY
-        );
+        state.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       } else {
         state.supabaseClient = null;
       }
@@ -566,15 +562,12 @@
       lucide.createIcons();
     }
 
-    /**
-     * Submissão do Formulário de Login no Supabase Auth
-     */
     document.getElementById('auth-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       hideAuthAlert();
 
       if (!state.supabaseClient) {
-        showAuthAlert('Defina a constante SUPABASE_ANON_KEY no arquivo index.html antes de publicar.', 'error');
+        showAuthAlert('Defina a constante SUPABASE_ANON_KEY no código antes de entrar.', 'error');
         return;
       }
 
@@ -584,7 +577,7 @@
       const submitBtn = document.getElementById('auth-submit-btn');
 
       if (username.length < 2) {
-        showAuthAlert('O nome de usuário deve ter pelo menos 2 caracteres.', 'error');
+        showAuthAlert('Digite seu apelido (ex: Mig, Jão ou Davi).', 'error');
         return;
       }
 
@@ -592,7 +585,6 @@
       submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
 
       try {
-        // Valida e-mail e senha diretamente no servidor Supabase Auth
         const { data, error } = await state.supabaseClient.auth.signInWithPassword({
           email,
           password
@@ -603,7 +595,7 @@
           if (rawMsg.toLowerCase().includes('email not confirmed')) {
             showAuthAlert('Conta ainda não confirmada no painel do Supabase Auth.', 'error');
           } else if (rawMsg === 'Invalid login credentials') {
-            showAuthAlert('E-mail ou senha incorretos. Acesso bloqueado pelo servidor.', 'error');
+            showAuthAlert('E-mail ou senha incorretos. Acesso bloqueado.', 'error');
           } else {
             showAuthAlert(`Acesso bloqueado: ${rawMsg || 'Credenciais inválidas.'}`, 'error');
           }
@@ -622,6 +614,11 @@
         submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
       }
     });
+
+    function isUserAdmin(sessionObj) {
+      if (!sessionObj) return false;
+      return sessionObj.username.toLowerCase() === 'mig' && sessionObj.role === 'admin';
+    }
 
     async function finalizeSupabaseSession(sbSession, username) {
       const user = sbSession.user;
@@ -645,11 +642,11 @@
 
       state.session = sessionObj;
       sessionStorage.setItem('triop2p_session', JSON.stringify(sessionObj));
-      addAuditLog(`Sessão Supabase validada para "${sessionObj.username}" (${sessionObj.email})`);
+      addAuditLog(`Sessão validada para "${sessionObj.username}" (${sessionObj.email})`);
 
-      initP2PNetwork();
+      initFixedRoomP2P();
       updateUserUI();
-      showToast(`Bem-vindo, ${sessionObj.username}!`, 'success');
+      showToast(`Bem-vindo à sala fixa, ${sessionObj.username}!`, 'success');
       navigateTo('/');
     }
 
@@ -671,7 +668,7 @@
               verifiedAt: Date.now()
             };
             sessionStorage.setItem('triop2p_session', JSON.stringify(state.session));
-            initP2PNetwork();
+            initFixedRoomP2P();
             updateUserUI();
             return;
           }
@@ -682,7 +679,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.token && parsed.username) {
           state.session = parsed;
-          initP2PNetwork();
+          initFixedRoomP2P();
           updateUserUI();
         }
       } catch {
@@ -691,6 +688,7 @@
     }
 
     async function logout() {
+      endVideoCall();
       addAuditLog(`Usuário "${state.session?.username || 'desconhecido'}" encerrou a sessão.`);
       if (state.supabaseClient) {
         try { await state.supabaseClient.auth.signOut(); } catch {}
@@ -703,7 +701,7 @@
       }
       state.connections.clear();
       navigateTo('/');
-      showToast('Sessão encerrada com segurança.', 'info');
+      showToast('Sessão encerrada.', 'info');
     }
 
     function showAuthAlert(message, type = 'error') {
@@ -730,20 +728,23 @@
     function updateUserUI() {
       if (!state.session) return;
       document.getElementById('header-username').textContent = state.session.username;
-      const isAdmin = state.session.username.toLowerCase() === 'mig' && state.session.role === 'admin';
-      document.getElementById('header-role').textContent = isAdmin ? 'Administrador (/admin)' : 'Membro P2P';
+      const admin = isUserAdmin(state.session);
+      document.getElementById('header-role').textContent = admin ? 'Administrador (/admin)' : 'Membro TrioP2P';
 
       const adminBtn = document.getElementById('nav-admin-btn');
-      if (isAdmin) {
+      const videoBtn = document.getElementById('admin-video-call-btn');
+      if (admin) {
         adminBtn.classList.remove('hidden');
+        videoBtn.classList.remove('hidden');
       } else {
         adminBtn.classList.add('hidden');
+        videoBtn.classList.add('hidden');
       }
       renderPeersList();
     }
 
     // =========================================================================
-    // 3. ROTEADOR SPA COM SUPORTE A /admin E #/admin
+    // 2. ROTEADOR SPA (/admin e #/admin)
     // =========================================================================
     function isAdminRoute() {
       const path = window.location.pathname.replace(/\/+$/, '');
@@ -752,11 +753,7 @@
     }
 
     function navigateTo(route) {
-      if (route === '/admin') {
-        window.location.hash = '/admin';
-      } else {
-        window.location.hash = '';
-      }
+      window.location.hash = route === '/admin' ? '/admin' : '';
       handleRouting();
     }
 
@@ -775,9 +772,8 @@
       }
 
       if (isAdminRoute()) {
-        const isMigAdmin = state.session.username.toLowerCase() === 'mig' && state.session.role === 'admin';
-        if (!isMigAdmin) {
-          showToast('Acesso negado: a rota /admin é exclusiva para o usuário Mig.', 'error');
+        if (!isUserAdmin(state.session)) {
+          showToast('Acesso negado: /admin é exclusivo para Mig.', 'error');
           addAuditLog(`Tentativa não autorizada de acesso a /admin por "${state.session.username}".`);
           navigateTo('/');
           return;
@@ -792,44 +788,83 @@
     }
 
     // =========================================================================
-    // 4. REDE P2P MESH PARA 3 AMIGOS (WEBRTC PEERJS + BROADCASTCHANNEL)
+    // 3. REDE P2P MESH COM SALA FIXA AUTOMÁTICA (triop2p-mig-jao-davi)
     // =========================================================================
-    function initP2PNetwork() {
+    function reconnectFixedRoom() {
+      showToast('Sincronizando com a sala fixa...', 'info');
+      initFixedRoomP2P();
+    }
+
+    function initFixedRoomP2P() {
       if (!state.session) return;
 
       if (state.broadcastChannel) state.broadcastChannel.close();
-      state.broadcastChannel = new BroadcastChannel('triop2p_room_v1');
+      state.broadcastChannel = new BroadcastChannel(FIXED_ROOM_ID);
       state.broadcastChannel.onmessage = (event) => {
         const payload = event.data;
         if (!payload || payload.senderId === state.myPeerId) return;
         handleIncomingP2PData(payload, null);
       };
 
-      const sanitized = state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const randomSuffix = Math.random().toString(36).substring(2, 7);
-      const customId = `triop2p-${sanitized}-${randomSuffix}`;
+      if (state.peer) {
+        state.peer.destroy();
+        state.peer = null;
+      }
+      state.connections.clear();
+      renderPeersList();
 
-      if (state.peer) state.peer.destroy();
-      state.peer = new Peer(customId, { debug: 1 });
+      // Passo 1: Tenta assumir o ID fixo da sala como Host coordenador
+      updateP2PStatus('Conectando à sala triop2p-mig-jao-davi...', 'amber');
+      const hostCandidate = new Peer(FIXED_ROOM_ID, { debug: 1 });
 
-      state.peer.on('open', (id) => {
+      hostCandidate.on('open', (id) => {
+        state.peer = hostCandidate;
         state.myPeerId = id;
-        document.getElementById('my-peer-id-display').textContent = id;
-        document.getElementById('modal-my-peer-id').textContent = id;
-        updateP2PStatus('Online • Pronto para conexões P2P', 'emerald');
-        addAuditLog(`Nó WebRTC iniciado com ID: ${id}`);
-
-        const urlParams = new URLSearchParams(window.location.search);
-        const invitePeer = urlParams.get('peer');
-        if (invitePeer && invitePeer !== id) {
-          connectToRemotePeer(invitePeer);
-        }
+        state.isRoomHost = true;
+        bindPeerEvents(state.peer);
+        updateP2PStatus('Online • Host da Sala Fixa', 'emerald');
+        addAuditLog(`Assumiu o nó principal da sala fixa (${FIXED_ROOM_ID}).`);
       });
 
-      state.peer.on('connection', (conn) => {
+      hostCandidate.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+          // A sala fixa já está aberta por um dos amigos! Entra como cliente e conecta automaticamente ao host
+          hostCandidate.destroy();
+          joinExistingFixedRoomAsMember();
+        } else {
+          updateP2PStatus(`Reconectando P2P (${err.type})...`, 'amber');
+        }
+      });
+    }
+
+    function joinExistingFixedRoomAsMember() {
+      const sanitized = state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const memberPeerId = `${FIXED_ROOM_ID}-${sanitized}-${Math.random().toString(36).substring(2, 6)}`;
+      const memberPeer = new Peer(memberPeerId, { debug: 1 });
+
+      memberPeer.on('open', (id) => {
+        state.peer = memberPeer;
+        state.myPeerId = id;
+        state.isRoomHost = false;
+        bindPeerEvents(state.peer);
+        updateP2PStatus('Online • Conectado à Sala Fixa', 'emerald');
+        addAuditLog(`Entrou na sala fixa como membro (${id}).`);
+
+        // Conecta automaticamente ao nó principal da sala fixa
+        connectToRemotePeer(FIXED_ROOM_ID);
+      });
+
+      memberPeer.on('error', (err) => {
+        updateP2PStatus(`Aviso P2P: ${err.type}`, 'amber');
+      });
+    }
+
+    function bindPeerEvents(peerInstance) {
+      // Recebe conexões de dados
+      peerInstance.on('connection', (conn) => {
         if (state.connections.size >= MAX_ROOM_MEMBERS - 1) {
           conn.on('open', () => {
-            conn.send({ type: 'ROOM_FULL', reason: 'A sala já atingiu o limite máximo de 3 amigos.' });
+            conn.send({ type: 'ROOM_FULL', reason: 'A sala já atingiu o limite de 3 amigos.' });
             setTimeout(() => conn.close(), 300);
           });
           return;
@@ -837,30 +872,19 @@
         setupPeerConnection(conn);
       });
 
-      state.peer.on('error', (err) => {
-        updateP2PStatus(`Aviso P2P: ${err.type}`, 'amber');
-        showToast(`Erro na conexão P2P (${err.type}). Verifique o ID do amigo.`, 'error');
+      // Recebe chamadas de vídeo iniciadas pelo Admin (Mig)
+      peerInstance.on('call', (incomingCall) => {
+        handleIncomingVideoCall(incomingCall);
       });
     }
 
     function connectToRemotePeer(remotePeerId) {
-      if (!state.peer || !remotePeerId) return;
-      if (remotePeerId === state.myPeerId) {
-        showToast('Você não pode conectar ao seu próprio ID.', 'error');
-        return;
-      }
-      if (state.connections.has(remotePeerId)) {
-        showToast('Você já está conectado a este amigo.', 'info');
-        return;
-      }
-      if (state.connections.size >= MAX_ROOM_MEMBERS - 1) {
-        showToast('Limite máximo de 3 pessoas na sala atingido!', 'error');
-        return;
-      }
+      if (!state.peer || !remotePeerId || remotePeerId === state.myPeerId) return;
+      if (state.connections.has(remotePeerId)) return;
+      if (state.connections.size >= MAX_ROOM_MEMBERS - 1) return;
 
       const conn = state.peer.connect(remotePeerId, { reliable: true });
       setupPeerConnection(conn);
-      showToast(`Conectando a ${remotePeerId}...`, 'info');
     }
 
     function setupPeerConnection(conn) {
@@ -881,11 +905,16 @@
       conn.on('close', () => {
         const info = state.connections.get(conn.peer);
         if (info) {
-          appendSystemMessage(`${info.username} saiu da sala P2P.`);
+          appendSystemMessage(`${info.username} saiu da sala.`);
           addAuditLog(`Peer desconectado: ${info.username} (${conn.peer})`);
           state.connections.delete(conn.peer);
+          removeRemoteVideoElement(conn.peer);
           renderPeersList();
           if (isAdminRoute()) renderAdminDashboard();
+        }
+        // Se o host da sala saiu, tenta assumir o ID fixo após breve intervalo
+        if (conn.peer === FIXED_ROOM_ID && !state.isRoomHost) {
+          setTimeout(() => initFixedRoomP2P(), 1200);
         }
       });
     }
@@ -903,8 +932,9 @@
 
       switch (data.type) {
         case 'HELLO': {
-          if (conn && !state.connections.has(conn.peer)) {
-            if (state.connections.size >= MAX_ROOM_MEMBERS - 1) {
+          if (conn) {
+            const isNew = !state.connections.has(conn.peer);
+            if (isNew && state.connections.size >= MAX_ROOM_MEMBERS - 1) {
               conn.send({ type: 'ROOM_FULL', reason: 'Limite de 3 amigos atingido.' });
               setTimeout(() => conn.close(), 200);
               return;
@@ -915,11 +945,29 @@
               role: data.role || 'member',
               connectedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
             });
-            appendSystemMessage(`${data.username} entrou na sala P2P!`);
-            addAuditLog(`Peer conectado: ${data.username} (${conn.peer})`);
+
+            if (isNew) {
+              appendSystemMessage(`${data.username} entrou na sala!`);
+              addAuditLog(`Peer conectado: ${data.username} (${conn.peer})`);
+              // Responde HELLO para garantir troca mútua de metadados
+              conn.send({
+                type: 'HELLO',
+                senderId: state.myPeerId,
+                username: state.session.username,
+                role: state.session.role,
+                knownPeers: Array.from(state.connections.keys())
+              });
+
+              // Se o Admin já estiver em chamada de vídeo ativa, inclui o novo membro automaticamente
+              if (isUserAdmin(state.session) && state.localStream && !state.mediaCalls.has(conn.peer)) {
+                callPeerWithVideo(conn.peer);
+              }
+            }
+
             renderPeersList();
             if (isAdminRoute()) renderAdminDashboard();
 
+            // Conecta em malha completa (Full Mesh) aos outros peers conhecidos
             if (Array.isArray(data.knownPeers)) {
               data.knownPeers.forEach((otherId) => {
                 if (otherId !== state.myPeerId && !state.connections.has(otherId) && state.connections.size < MAX_ROOM_MEMBERS - 1) {
@@ -938,6 +986,11 @@
           state.messages = [];
           document.getElementById('chat-messages').innerHTML = '';
           appendSystemMessage('O administrador Mig limpou o histórico da sala.');
+          break;
+        }
+        case 'VIDEO_CALL_ENDED': {
+          cleanupRemoteCallState();
+          appendSystemMessage('A chamada de vídeo foi encerrada pelo administrador.');
           break;
         }
         case 'KICKED': {
@@ -964,7 +1017,15 @@
     function updateP2PStatus(text, color = 'emerald') {
       const el = document.getElementById('p2p-status-text');
       const dotColor = color === 'emerald' ? 'bg-emerald-400' : 'bg-amber-400';
-      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span> ${escapeHtml(text)}`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span> <span class="truncate">${escapeHtml(text)}</span>`;
+    }
+
+    function getAvatarBadge(name) {
+      const lower = (name || '').toLowerCase();
+      if (lower.includes('mig')) return { initials: 'MG', bg: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
+      if (lower.includes('jão') || lower.includes('jao')) return { initials: 'JÃ', bg: 'bg-sky-500/20 text-sky-300 border-sky-500/30' };
+      if (lower.includes('davi')) return { initials: 'DV', bg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
+      return { initials: (name || 'U').slice(0, 2).toUpperCase(), bg: 'bg-brand-500/20 text-brand-300 border-brand-500/30' };
     }
 
     function renderPeersList() {
@@ -976,10 +1037,10 @@
 
       const members = [
         {
-          id: state.myPeerId || 'local',
+          id: state.myPeerId || FIXED_ROOM_ID,
           username: `${state.session?.username || 'Você'} (Você)`,
-          role: state.session?.role || 'member',
-          isSelf: true
+          rawName: state.session?.username || 'Você',
+          role: state.session?.role || 'member'
         }
       ];
 
@@ -987,29 +1048,39 @@
         members.push({
           id: peerId,
           username: info.username,
-          role: info.role,
-          isSelf: false
+          rawName: info.username,
+          role: info.role
         });
       });
 
-      desktopList.innerHTML = members.map((m) => `
-        <li class="flex items-center justify-between p-2.5 rounded-xl bg-surface-850 border border-zinc-800/80">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
-            <div class="truncate">
-              <p class="text-xs font-medium text-white truncate">${escapeHtml(m.username)}</p>
-              <p class="text-[10px] text-zinc-500 font-mono truncate">${escapeHtml(m.id)}</p>
+      desktopList.innerHTML = members.map((m) => {
+        const av = getAvatarBadge(m.rawName);
+        return `
+          <li class="flex items-center justify-between p-2.5 rounded-2xl bg-surface-850/90 border border-zinc-800/90">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-xl border ${av.bg} flex items-center justify-center text-xs font-bold shrink-0">
+                ${av.initials}
+              </div>
+              <div class="truncate">
+                <p class="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                  ${escapeHtml(m.username)}
+                </p>
+                <p class="text-[10px] text-zinc-500 font-mono truncate">${m.role === 'admin' ? 'Admin • Host/Mod' : 'Online na sala'}</p>
+              </div>
             </div>
-          </div>
-          ${m.role === 'admin' ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">ADMIN</span>' : ''}
-        </li>
-      `).join('');
+            ${m.role === 'admin' ? '<span class="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">ADMIN</span>' : ''}
+          </li>
+        `;
+      }).join('');
 
       for (let i = members.length; i < MAX_ROOM_MEMBERS; i++) {
         desktopList.innerHTML += `
-          <li class="flex items-center gap-2.5 p-2.5 rounded-xl border border-dashed border-zinc-800 text-zinc-500">
-            <span class="w-2 h-2 rounded-full bg-zinc-700"></span>
-            <span class="text-xs">Vaga disponível (${i + 1}/3)</span>
+          <li class="flex items-center gap-2.5 p-2.5 rounded-2xl border border-dashed border-zinc-800/80 text-zinc-500">
+            <div class="w-8 h-8 rounded-xl bg-surface-900 border border-zinc-800 flex items-center justify-center text-xs">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            </div>
+            <span class="text-xs">Aguardando amigo (${i + 1}/3)</span>
           </li>
         `;
       }
@@ -1020,6 +1091,162 @@
           ${escapeHtml(m.username)}
         </span>
       `).join('');
+    }
+
+    // =========================================================================
+    // 4. CHAMADA DE VÍDEO P2P (EXCLUSIVA PARA ADMIN - MODO DE TESTE)
+    // =========================================================================
+    async function startAdminVideoCall() {
+      if (!isUserAdmin(state.session)) {
+        showToast('Apenas administradores podem iniciar chamadas de vídeo no momento.', 'error');
+        return;
+      }
+
+      if (state.localStream) {
+        showToast('Chamada de vídeo já está ativa.', 'info');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        state.localStream = stream;
+        state.micEnabled = true;
+        state.camEnabled = true;
+
+        const localVideo = document.getElementById('local-video');
+        localVideo.srcObject = stream;
+        document.getElementById('video-call-drawer').classList.remove('hidden');
+        updateCallControlIcons();
+
+        addAuditLog('Admin Mig iniciou uma chamada de vídeo de teste.');
+        appendSystemMessage('Admin Mig iniciou uma chamada de vídeo.');
+
+        // Liga para todos os amigos conectados na sala
+        state.connections.forEach((info, peerId) => {
+          callPeerWithVideo(peerId);
+        });
+
+        if (state.connections.size === 0) {
+          showToast('Câmera iniciada (modo teste solo). Quando Jão ou Davi entrarem, serão conectados.', 'info');
+        }
+      } catch (err) {
+        showToast(`Não foi possível acessar câmera/microfone: ${err.message}`, 'error');
+      }
+    }
+
+    function callPeerWithVideo(peerId) {
+      if (!state.peer || !state.localStream || state.mediaCalls.has(peerId)) return;
+      const call = state.peer.call(peerId, state.localStream, {
+        metadata: { caller: state.session.username, role: state.session.role }
+      });
+      if (!call) return;
+      state.mediaCalls.set(peerId, call);
+
+      call.on('stream', (remoteStream) => {
+        const peerInfo = state.connections.get(peerId);
+        attachRemoteVideoElement(peerId, peerInfo?.username || 'Amigo', remoteStream);
+      });
+
+      call.on('close', () => {
+        state.mediaCalls.delete(peerId);
+        removeRemoteVideoElement(peerId);
+      });
+    }
+
+    async function handleIncomingVideoCall(incomingCall) {
+      // Apenas aceita chamadas iniciadas pela sessão atual (apenas Admin inicia chamadas)
+      try {
+        if (!state.localStream) {
+          state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          document.getElementById('local-video').srcObject = state.localStream;
+          document.getElementById('video-call-drawer').classList.remove('hidden');
+          updateCallControlIcons();
+        }
+        incomingCall.answer(state.localStream);
+        state.mediaCalls.set(incomingCall.peer, incomingCall);
+
+        incomingCall.on('stream', (remoteStream) => {
+          const peerInfo = state.connections.get(incomingCall.peer);
+          attachRemoteVideoElement(incomingCall.peer, peerInfo?.username || 'Mig (Admin)', remoteStream);
+        });
+
+        incomingCall.on('close', () => {
+          state.mediaCalls.delete(incomingCall.peer);
+          removeRemoteVideoElement(incomingCall.peer);
+        });
+      } catch (err) {
+        showToast('Chamada de vídeo recebida, mas câmera/mic não foram permitidos.', 'error');
+      }
+    }
+
+    function attachRemoteVideoElement(peerId, label, stream) {
+      const grid = document.getElementById('video-streams-grid');
+      const existing = document.getElementById(`remote-video-card-${peerId}`);
+      if (existing) {
+        existing.querySelector('video').srcObject = stream;
+        return;
+      }
+
+      const card = document.createElement('div');
+      card.id = `remote-video-card-${peerId}`;
+      card.className = 'relative rounded-2xl overflow-hidden bg-surface-950 border border-brand-500/30 aspect-video';
+      card.innerHTML = `
+        <video autoplay playsinline class="w-full h-full object-cover"></video>
+        <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">
+          ${escapeHtml(label)}
+        </span>
+      `;
+      card.querySelector('video').srcObject = stream;
+      grid.appendChild(card);
+    }
+
+    function removeRemoteVideoElement(peerId) {
+      const el = document.getElementById(`remote-video-card-${peerId}`);
+      if (el) el.remove();
+    }
+
+    function toggleCallMic() {
+      if (!state.localStream) return;
+      state.micEnabled = !state.micEnabled;
+      state.localStream.getAudioTracks().forEach((t) => { t.enabled = state.micEnabled; });
+      updateCallControlIcons();
+    }
+
+    function toggleCallCam() {
+      if (!state.localStream) return;
+      state.camEnabled = !state.camEnabled;
+      state.localStream.getVideoTracks().forEach((t) => { t.enabled = state.camEnabled; });
+      updateCallControlIcons();
+    }
+
+    function updateCallControlIcons() {
+      const micBtn = document.getElementById('toggle-mic-btn');
+      const camBtn = document.getElementById('toggle-cam-btn');
+      if (micBtn) {
+        micBtn.innerHTML = `<i data-lucide="${state.micEnabled ? 'mic' : 'mic-off'}" class="w-4 h-4 ${state.micEnabled ? '' : 'text-rose-400'}"></i>`;
+      }
+      if (camBtn) {
+        camBtn.innerHTML = `<i data-lucide="${state.camEnabled ? 'video' : 'video-off'}" class="w-4 h-4 ${state.camEnabled ? '' : 'text-rose-400'}"></i>`;
+      }
+      lucide.createIcons();
+    }
+
+    function cleanupRemoteCallState() {
+      state.mediaCalls.forEach((call) => { try { call.close(); } catch {} });
+      state.mediaCalls.clear();
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((t) => t.stop());
+        state.localStream = null;
+      }
+      document.querySelectorAll('[id^="remote-video-card-"]').forEach((el) => el.remove());
+      document.getElementById('video-call-drawer').classList.add('hidden');
+    }
+
+    function endVideoCall() {
+      if (!state.localStream && state.mediaCalls.size === 0) return;
+      cleanupRemoteCallState();
+      broadcastToPeers({ type: 'VIDEO_CALL_ENDED' });
+      addAuditLog('Chamada de vídeo encerrada.');
     }
 
     // =========================================================================
@@ -1133,6 +1360,11 @@
     }
 
     const chatInput = document.getElementById('chat-input');
+    chatInput.addEventListener('input', () => {
+      chatInput.style.height = 'auto';
+      chatInput.style.height = Math.min(chatInput.scrollHeight, 128) + 'px';
+    });
+
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -1160,6 +1392,7 @@
       broadcastToPeers({ type: 'CHAT_MESSAGE', message: msgObj });
 
       chatInput.value = '';
+      chatInput.style.height = 'auto';
       clearPendingAttachment();
     });
 
@@ -1217,8 +1450,8 @@
         </div>
         <div class="max-w-[85%] sm:max-w-lg px-4 py-2.5 rounded-2xl ${
           isOwn
-            ? 'bg-brand-600 text-white rounded-tr-sm shadow-md shadow-brand-600/10'
-            : 'bg-surface-850 border border-zinc-800 text-zinc-100 rounded-tl-sm'
+            ? 'bg-gradient-to-br from-brand-600 to-indigo-600 text-white rounded-tr-sm shadow-md shadow-brand-600/15'
+            : 'bg-surface-850 border border-zinc-800/90 text-zinc-100 rounded-tl-sm'
         }">
           ${msg.text ? `<p class="text-sm whitespace-pre-wrap break-words leading-relaxed">${formattedText}</p>` : ''}
           ${mediaHtml}
@@ -1245,34 +1478,33 @@
     }
 
     // =========================================================================
-    // 6. FUNÇÕES DO PAINEL ADMIN (/admin) - EXCLUSIVO PARA MIG
+    // 6. PAINEL ADMIN (/admin) - EXCLUSIVO PARA MIG
     // =========================================================================
     function renderAdminDashboard() {
       const totalOnline = 1 + state.connections.size;
       document.getElementById('admin-stat-peers').textContent = `${totalOnline} / ${MAX_ROOM_MEMBERS} Peers`;
       document.getElementById('admin-stat-messages').textContent = String(state.messages.length);
-      document.getElementById('admin-stat-backend').textContent = state.supabaseClient ? 'Supabase Auth Ativo' : 'Chave não definida';
 
       const peersContainer = document.getElementById('admin-peers-container');
       let html = `
-        <div class="flex items-center justify-between p-3 rounded-xl bg-surface-850 border border-amber-500/30">
+        <div class="flex items-center justify-between p-3.5 rounded-2xl bg-surface-850 border border-amber-500/30">
           <div>
             <p class="text-sm font-semibold text-white">${escapeHtml(state.session.username)} <span class="text-xs text-amber-400">(Você • Admin)</span></p>
-            <p class="text-xs font-mono text-zinc-400">${escapeHtml(state.myPeerId || 'local')}</p>
+            <p class="text-xs font-mono text-zinc-400">${escapeHtml(state.myPeerId || FIXED_ROOM_ID)}</p>
           </div>
-          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-medium">Host Ativo</span>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-medium">Ativo</span>
         </div>
       `;
 
       state.connections.forEach((info, peerId) => {
         html += `
-          <div class="flex items-center justify-between p-3 rounded-xl bg-surface-850 border border-zinc-800">
+          <div class="flex items-center justify-between p-3.5 rounded-2xl bg-surface-850 border border-zinc-800">
             <div>
               <p class="text-sm font-semibold text-white">${escapeHtml(info.username)}</p>
-              <p class="text-xs font-mono text-zinc-400">${escapeHtml(peerId)} • Conectado às ${info.connectedAt}</p>
+              <p class="text-xs font-mono text-zinc-400">${escapeHtml(peerId)} • Entrou às ${info.connectedAt}</p>
             </div>
             <button type="button" onclick="adminKickAndBan('${escapeHtml(peerId)}', '${escapeHtml(info.username)}')"
-              class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
+              class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
               Expulsar e Banir
             </button>
           </div>
@@ -1307,7 +1539,7 @@
       document.getElementById('chat-messages').innerHTML = '';
       appendSystemMessage('Histórico limpo pelo administrador Mig.');
       broadcastToPeers({ type: 'ADMIN_CLEAR_HISTORY' });
-      addAuditLog('Admin Mig limpou o histórico de mensagens para todos os peers.');
+      addAuditLog('Admin Mig limpou o histórico de mensagens para todos.');
       showToast('Histórico limpo para toda a sala.', 'success');
       renderAdminDashboard();
     }
@@ -1315,7 +1547,7 @@
     function adminResetBans() {
       state.bannedUsers.clear();
       localStorage.removeItem('triop2p_banned');
-      addAuditLog('Admin Mig resetou a lista de usuários banidos.');
+      addAuditLog('Admin Mig resetou a lista de banimentos.');
       showToast('Lista de banidos limpa.', 'info');
     }
 
@@ -1335,27 +1567,8 @@
     }
 
     // =========================================================================
-    // 7. MODAIS, UTILITÁRIOS DE CLIPBOARD E SEGURANÇA XSS
+    // 7. UTILITÁRIOS DE CLIPBOARD, TOAST E SANITIZAÇÃO
     // =========================================================================
-    function openPeerModal() {
-      document.getElementById('peer-modal').classList.remove('hidden');
-    }
-
-    function closePeerModal() {
-      document.getElementById('peer-modal').classList.add('hidden');
-    }
-
-    document.getElementById('connect-peer-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const input = document.getElementById('remote-peer-id-input');
-      const targetId = input.value.trim();
-      if (targetId) {
-        connectToRemotePeer(targetId);
-        input.value = '';
-        closePeerModal();
-      }
-    });
-
     function copyTextFallback(text) {
       const textarea = document.createElement('textarea');
       textarea.value = text;
@@ -1372,16 +1585,8 @@
       document.body.removeChild(textarea);
     }
 
-    function copyMyPeerId() {
-      if (!state.myPeerId) return;
-      copyTextFallback(state.myPeerId);
-    }
-
-    function copyInviteLink() {
-      if (!state.myPeerId) return;
-      const baseUrl = window.location.origin + window.location.pathname;
-      const inviteUrl = `${baseUrl}?peer=${encodeURIComponent(state.myPeerId)}`;
-      copyTextFallback(inviteUrl);
+    function copyFixedRoomId() {
+      copyTextFallback(FIXED_ROOM_ID);
     }
 
     function showToast(message, type = 'info') {
@@ -1424,3 +1629,4 @@
   </script>
 </body>
 </html>
+```
