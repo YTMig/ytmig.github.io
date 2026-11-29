@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TrioP2P</title>
+  <title>TrioP2P • Sala Privada</title>
   <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -1045,6 +1045,13 @@
           break;
         }
 
+        case 'DELETE_MESSAGE': {
+          if (data.messageId) {
+            deleteMessageLocally(data.messageId);
+          }
+          break;
+        }
+
         case 'KICK': {
           showToast(data.reason || 'Desconectado pelo administrador.', 'error');
           logout();
@@ -1667,6 +1674,7 @@
       if (!container) return;
 
       const isSelf = state.session && msg.sender.toLowerCase() === state.session.username.toLowerCase();
+      const canDelete = isSelf || (state.session && state.session.role === 'admin');
       const wrapper = document.createElement('div');
       wrapper.className = `group flex flex-col ${isSelf ? 'items-end' : 'items-start'}`;
 
@@ -1725,6 +1733,11 @@
             <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '👍')" class="text-xs hover:scale-110 transition">👍</button>
             <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '😂')" class="text-xs hover:scale-110 transition">😂</button>
             <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '🔥')" class="text-xs hover:scale-110 transition">🔥</button>
+            ${canDelete ? `
+              <button type="button" onclick="deleteMessage('${escapeHtml(msg.id)}')" title="Deletar mensagem" class="p-1 rounded hover:bg-red-500/20 text-zinc-400 hover:text-red-400">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            ` : ''}
           </div>
         </div>
         <div class="max-w-[85%] sm:max-w-lg px-4 py-2.5 rounded-2xl shadow-sm ${
@@ -1767,6 +1780,39 @@
     function clearReplyTarget() {
       state.replyTarget = null;
       document.getElementById('reply-banner')?.classList.add('hidden');
+    }
+
+    function deleteMessageLocally(messageId) {
+      state.messages = state.messages.filter((m) => m.id !== messageId);
+      if (state.pinnedMessage && state.pinnedMessage.id === messageId) {
+        applyPinnedMessage(null, false);
+      }
+      saveMessagesLocally();
+      renderAllMessages();
+    }
+
+    async function deleteMessage(messageId) {
+      if (!messageId || !state.session) return;
+      const target = state.messages.find((m) => m.id === messageId);
+      if (!target) return;
+
+      const isSelf = target.sender.toLowerCase() === state.session.username.toLowerCase();
+      const isAdmin = state.session.role === 'admin';
+      if (!isSelf && !isAdmin) {
+        showToast('Você só pode deletar suas próprias mensagens.', 'error');
+        return;
+      }
+
+      deleteMessageLocally(messageId);
+      broadcastToPeers({ type: 'DELETE_MESSAGE', messageId });
+
+      if (state.supabase) {
+        try {
+          await state.supabase.from('room_messages').delete().eq('id', messageId);
+        } catch {}
+      }
+
+      showToast('Mensagem deletada.', 'info');
     }
 
     function reactToMessage(messageId, emoji) {
