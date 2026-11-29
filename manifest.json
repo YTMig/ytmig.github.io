@@ -1,0 +1,44 @@
+{
+"id": "/triop2p-app",
+"name": "TrioP2P • Sala Privada",
+"short_name": "TrioP2P",
+"description": "Chat P2P privado e chamadas de vídeo em malha WebRTC para até 3 amigos.",
+"start_url": "https://ytmig.github.io/",
+"scope": "https://ytmig.github.io/",
+"display": "standalone",
+"orientation": "any",
+"background_color": "#09090b",
+"theme_color": "#09090b",
+"categories": ["social", "communication"],
+"prefer_related_applications": false,
+"icons": [
+{
+"src": "https://ytmig.github.io/icon-192.png",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any"
+},
+{
+"src": "https://ytmig.github.io/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any maskable"
+}
+],
+"screenshots": [
+{
+"src": "https://ytmig.github.io/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"form_factor": "narrow",
+"label": "Tela principal TrioP2P"
+},
+{
+"src": "https://ytmig.github.io/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"form_factor": "wide",
+"label": "Chat P2P TrioP2P"
+}
+]
+}
