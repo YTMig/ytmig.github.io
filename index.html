@@ -2,694 +2,644 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f1016" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrioP2P • Sala Privada</title>
+  <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="TrioP2P" />
-  <title>TrioP2P • Sala Privada</title>
-  <!-- Ícone SVG inline para PWA / Atalho Desktop e Mobile -->
-  <link id="pwa-icon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ccircle cx='256' cy='256' r='110' fill='none' stroke='%23ffffff' stroke-width='32'/%3E%3Ccircle cx='256' cy='256' r='36' fill='%2334d399'/%3E%3C/svg%3E" />
-  <link id="pwa-manifest-link" rel="manifest" />
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Fonte Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <!-- PeerJS para conexões WebRTC P2P (Dados + Vídeo) -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <!-- Supabase JS SDK -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          },
           colors: {
-            surface: {
-              950: '#07070a',
-              900: '#0f1016',
-              850: '#151720',
-              800: '#1c1f2b',
-              700: '#282c3d',
-            },
             brand: {
+              300: '#a5b4fc',
+              400: '#818cf8',
               500: '#6366f1',
               600: '#4f46e5',
-              400: '#818cf8',
+              700: '#4338ca'
+            },
+            surface: {
+              800: '#27272a',
+              850: '#1f1f23',
+              900: '#18181b',
+              950: '#09090b'
             }
           }
         }
       }
     };
   </script>
+
+  <!-- Lucide Icons, PeerJS (WebRTC P2P) e Supabase JS -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+    .glass-panel {
+      background: rgba(24, 24, 27, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+  </style>
 </head>
-<body class="bg-surface-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-brand-500 selection:text-white overflow-x-hidden">
+<body class="bg-surface-950 text-zinc-100 min-h-screen antialiased selection:bg-brand-500/30 selection:text-brand-300">
 
-  <!-- Barra de Notificação Flutuante -->
-  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Lightbox de Imagem / GIF -->
+  <div id="image-lightbox" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeLightbox()">
+    <button type="button" onclick="closeLightbox()" class="absolute top-4 right-4 p-2 rounded-full bg-zinc-800/80 text-white hover:bg-zinc-700">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+    <img id="lightbox-img" src="" alt="Visualização" class="max-w-full max-h-[90vh] rounded-2xl shadow-2xl object-contain" onclick="event.stopPropagation()" />
+  </div>
 
   <!-- ===================================================================== -->
-  <!-- TELA 1: AUTENTICAÇÃO (LOGIN EXCLUSIVO VIA SUPABASE AUTH)              -->
+  <!-- 1. TELA DE AUTENTICAÇÃO (LOGIN)                                       -->
   <!-- ===================================================================== -->
-  <main id="view-auth" class="flex-1 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-    <!-- Glow decorativo de fundo -->
-    <div class="absolute -top-32 -left-32 w-96 h-96 bg-brand-600/15 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-    <div class="w-full max-w-md bg-surface-900/90 backdrop-blur-xl border border-zinc-800/90 rounded-3xl shadow-2xl overflow-hidden relative z-10">
-      <div class="p-6 sm:p-8 pb-6 text-center border-b border-zinc-800/70 bg-gradient-to-b from-brand-600/15 to-transparent">
-        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600/20 border border-brand-500/30 text-brand-400 mb-4 shadow-lg shadow-brand-600/10">
-          <i data-lucide="shield-check" class="w-7 h-7"></i>
+  <main id="auth-view" class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand-600/15 via-surface-950 to-surface-950">
+    <div class="w-full max-w-md glass-panel border border-zinc-800/90 rounded-3xl p-7 sm:p-8 shadow-2xl">
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
+            <i data-lucide="radio" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight text-white">TrioP2P</h1>
+            <p class="text-xs text-zinc-400">Conexão direta privada</p>
+          </div>
         </div>
-        <h1 class="text-2xl font-bold tracking-tight text-white">TrioP2P</h1>
-        <p class="text-xs sm:text-sm text-zinc-400 mt-1">Sala Privada • Acesso Restrito (3 Vagas)</p>
-        <div class="mt-3 flex items-center justify-center gap-2 flex-wrap">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-850 border border-zinc-800 text-[11px] font-mono text-brand-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            triop2p-mig-jao-davi
-          </span>
-          <button id="pwa-install-btn-auth" type="button" onclick="triggerPwaInstall()"
-            class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-[11px] font-medium text-brand-300 transition">
-            <i data-lucide="download" class="w-3 h-3"></i>
-            Instalar App
-          </button>
-        </div>
+        <button id="pwa-install-btn-auth" type="button" onclick="triggerPwaInstall()" class="hidden px-3 py-1.5 rounded-xl bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-brand-300 text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Instalar App</span>
+        </button>
       </div>
 
-      <form id="auth-form" class="p-6 sm:p-8 space-y-4">
-        <div id="auth-alert" class="hidden rounded-2xl p-3.5 text-sm border flex items-start gap-2.5">
-          <i id="auth-alert-icon" data-lucide="alert-circle" class="w-4 h-4 mt-0.5 shrink-0"></i>
-          <span id="auth-alert-text" class="leading-snug"></span>
-        </div>
+      <div id="auth-error-box" class="hidden mb-4 p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-start gap-2.5">
+        <i data-lucide="shield-alert" class="w-4 h-4 text-red-400 shrink-0 mt-0.5"></i>
+        <span id="auth-error-text"></span>
+      </div>
 
+      <form id="login-form" class="space-y-4">
         <div>
-          <label for="auth-username" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-            Nome de Usuário
-          </label>
+          <label class="block text-xs font-medium text-zinc-400 mb-1.5">Nome de exibição</label>
           <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
-              <i data-lucide="user" class="w-4 h-4"></i>
-            </span>
-            <input id="auth-username" type="text" required autocomplete="username" placeholder="Digite seu usuário"
-              class="w-full pl-10 pr-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" />
+            <i data-lucide="user" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="login-username" type="text" required autocomplete="username" placeholder="Seu nome na sala"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-900 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 transition" />
           </div>
         </div>
 
         <div>
-          <label for="auth-email" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-            E-mail
-          </label>
+          <label class="block text-xs font-medium text-zinc-400 mb-1.5">E-mail</label>
           <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
-              <i data-lucide="mail" class="w-4 h-4"></i>
-            </span>
-            <input id="auth-email" type="email" required autocomplete="email" placeholder="usuario@dominio.com"
-              class="w-full pl-10 pr-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" />
+            <i data-lucide="mail" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="login-email" type="email" required autocomplete="email" placeholder="seu@email.com"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-900 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 transition" />
           </div>
         </div>
 
         <div>
-          <label for="auth-password" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-            Senha
-          </label>
+          <label class="block text-xs font-medium text-zinc-400 mb-1.5">Senha</label>
           <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
-              <i data-lucide="lock" class="w-4 h-4"></i>
-            </span>
-            <input id="auth-password" type="password" required autocomplete="current-password" placeholder="••••••••"
-              class="w-full pl-10 pr-10 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" />
-            <button type="button" onclick="togglePasswordVisibility()" aria-label="Mostrar senha"
-              class="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-zinc-300">
-              <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
-            </button>
+            <i data-lucide="lock" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-900 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 transition" />
           </div>
         </div>
 
-        <button id="auth-submit-btn" type="submit"
-          class="w-full py-3 px-4 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-brand-600/25 transition flex items-center justify-center gap-2 mt-2">
-          <span>Entrar na Sala Fixa</span>
-          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        <button id="login-submit-btn" type="submit"
+          class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm shadow-lg shadow-brand-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Entrar na Sala</span>
         </button>
       </form>
     </div>
   </main>
 
   <!-- ===================================================================== -->
-  <!-- TELA 2: CHAT P2P (SALA FIXA: triop2p-mig-jao-davi)                    -->
+  <!-- 2. APLICAÇÃO PRINCIPAL (CHAT P2P + CHAMADA + /ADMIN)                  -->
   <!-- ===================================================================== -->
-  <div id="view-chat" class="hidden flex-1 flex flex-col h-screen max-h-screen overflow-hidden">
-    <!-- Topbar -->
-    <header class="h-16 px-4 sm:px-6 bg-surface-900/95 backdrop-blur-md border-b border-zinc-800/90 flex items-center justify-between shrink-0 z-20">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-600/30 to-indigo-600/10 border border-brand-500/30 flex items-center justify-center text-brand-400 shrink-0">
+  <div id="app-view" class="hidden h-screen flex flex-col overflow-hidden">
+
+    <!-- Barra Superior -->
+    <header class="h-16 px-4 sm:px-6 border-b border-zinc-800/90 glass-panel flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
           <i data-lucide="radio" class="w-5 h-5"></i>
         </div>
-        <div class="min-w-0">
+        <div>
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-white text-sm sm:text-base truncate">TrioP2P</h1>
-            <span id="room-capacity-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-brand-500/15 text-brand-300 border border-brand-500/25 shrink-0">
-              1 / 3 online
+            <h2 class="font-bold text-sm sm:text-base text-white">TrioP2P</h2>
+            <span id="p2p-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              Conectando...
             </span>
           </div>
-          <p id="p2p-status-text" class="text-xs text-zinc-400 flex items-center gap-1.5 truncate">
-            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-            Conectando à sala fixa...
-          </p>
+          <p class="text-[11px] text-zinc-400 font-mono">sala: triop2p-mig-jao-davi</p>
         </div>
       </div>
 
-      <!-- Ações da Barra Superior -->
-      <div class="flex items-center gap-2 shrink-0">
-        <!-- Botão Instalar App (PWA) -->
-        <button id="pwa-install-btn-chat" type="button" onclick="triggerPwaInstall()" title="Instalar como App no PC ou Celular"
-          class="hidden p-2 sm:px-3 sm:py-2 rounded-xl bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-xs font-medium text-brand-300 flex items-center gap-1.5 transition">
-          <i data-lucide="download" class="w-4 h-4"></i>
-          <span class="hidden md:inline">Instalar App</span>
+      <div class="flex items-center gap-2">
+        <!-- Instalar PWA -->
+        <button id="pwa-install-btn-app" type="button" onclick="triggerPwaInstall()" title="Instalar como App"
+          class="hidden px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-brand-400"></i>
+          <span class="hidden md:inline">Instalar</span>
         </button>
 
-        <!-- Botão Reconectar Sala Fixa -->
-        <button type="button" onclick="reconnectFixedRoom()" title="Sincronizar novamente com a sala fixa"
-          class="p-2 sm:px-3 sm:py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
-          <i data-lucide="refresh-cw" class="w-4 h-4 text-brand-400"></i>
-          <span class="hidden md:inline">Sincronizar</span>
+        <!-- Botão de Chamada (Admin ou Testadores Liberados) -->
+        <button id="video-call-btn" type="button" onclick="startOrJoinCall()"
+          class="hidden px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="video" class="w-3.5 h-3.5"></i>
+          <span id="video-call-btn-label">Chamada</span>
         </button>
 
-        <!-- Botão Chamada de Vídeo (EXCLUSIVO ADMIN / TESTE) -->
-        <button id="admin-video-call-btn" type="button" onclick="startAdminVideoCall()" title="Iniciar chamada de vídeo ou voz"
-          class="hidden px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs sm:text-sm font-medium text-emerald-300 flex items-center gap-1.5 transition">
-          <i data-lucide="video" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">Vídeo (Admin)</span>
+        <!-- Rota /admin (Exclusivo Mig) -->
+        <button id="admin-nav-btn" type="button" onclick="toggleAdminView()"
+          class="hidden px-3 py-1.5 rounded-xl bg-brand-600/20 hover:bg-brand-600/30 border border-brand-500/40 text-brand-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+          <span id="admin-nav-label">/admin</span>
         </button>
 
-        <!-- Botão Painel Admin (Exclusivo para Mig) -->
-        <button id="nav-admin-btn" type="button" onclick="navigateTo('/admin')"
-          class="hidden px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs sm:text-sm font-medium text-amber-300 flex items-center gap-1.5 transition">
-          <i data-lucide="shield-alert" class="w-4 h-4"></i>
-          <span>/admin</span>
+        <!-- Sair -->
+        <button type="button" onclick="logout()" title="Sair da conta"
+          class="p-2 rounded-xl bg-surface-850 hover:bg-red-500/15 border border-zinc-800 hover:border-red-500/30 text-zinc-400 hover:text-red-400 transition cursor-pointer">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
         </button>
-
-        <!-- Perfil e Logout -->
-        <div class="flex items-center gap-2.5 pl-2 border-l border-zinc-800">
-          <div class="hidden md:flex flex-col items-end">
-            <span id="header-username" class="text-xs font-semibold text-white">Usuário</span>
-            <span id="header-role" class="text-[11px] text-zinc-400">Membro</span>
-          </div>
-          <button type="button" onclick="logout()" title="Encerrar sessão"
-            class="p-2 rounded-xl bg-surface-850 hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-zinc-800 hover:border-rose-500/30 transition">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-          </button>
-        </div>
       </div>
     </header>
 
-    <!-- Corpo Principal -->
-    <div class="flex-1 flex overflow-hidden">
-      <!-- Sidebar de Membros (Desktop) -->
-      <aside class="hidden lg:flex w-72 bg-surface-900/70 border-r border-zinc-800/80 flex-col justify-between p-4 shrink-0">
-        <div class="space-y-5">
-          <div>
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3 flex items-center justify-between">
-              <span>Membros da Sala</span>
-              <span class="text-brand-400 font-mono text-[11px]">3 VAGAS</span>
-            </h2>
-            <ul id="peers-list-desktop" class="space-y-2.5"></ul>
-          </div>
+    <!-- =================================================================== -->
+    <!-- ÁREA DO CHAT P2P                                                    -->
+    <!-- =================================================================== -->
+    <div id="chat-section" class="flex-1 flex overflow-hidden">
 
-          <div class="p-3.5 rounded-2xl bg-surface-950/90 border border-zinc-800/90 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-zinc-300">ID da Sala Fixa</span>
-              <button type="button" onclick="copyFixedRoomId()" class="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar
-              </button>
-            </div>
-            <div class="text-xs font-mono bg-surface-900 px-3 py-2 rounded-xl border border-zinc-800 text-brand-300 truncate select-all">
-              triop2p-mig-jao-davi
-            </div>
-            <p class="text-[11px] text-zinc-500 leading-relaxed">
-              Conexão automática ativada. Assim que os membros autorizados fizerem login, entram direto nesta sala.
-            </p>
+      <!-- Barra Lateral (Membros Conectados - Desktop) -->
+      <aside class="hidden lg:flex w-64 border-r border-zinc-800/90 bg-surface-900/50 p-4 flex-col justify-between shrink-0">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Online na Sala</span>
+            <span id="peer-count-badge" class="text-xs font-mono px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300">1/3</span>
           </div>
+          <ul id="peers-list-desktop" class="space-y-2"></ul>
         </div>
 
-        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-brand-600/15 to-transparent border border-brand-500/20 text-xs text-zinc-300 space-y-1">
-          <div class="font-semibold text-brand-300 flex items-center gap-1.5">
-            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Túnel Direto WebRTC
-          </div>
-          <p class="text-[11px] text-zinc-400 leading-relaxed">
-            Mensagens, fotos, GIFs e vídeo trafegam diretamente entre os navegadores sem histórico em servidor.
+        <div class="p-3 rounded-2xl bg-surface-950/80 border border-zinc-800/80 text-[11px] text-zinc-400 space-y-1">
+          <p class="font-semibold text-zinc-300 flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-400"></i>
+            Túnel WebRTC Ativo
           </p>
+          <p>Mensagens e arquivos trafegam direto entre os navegadores.</p>
         </div>
       </aside>
 
-      <!-- Área Central de Conversa + Overlay de Vídeo -->
-      <section class="flex-1 flex flex-col bg-surface-950 relative overflow-hidden">
-        <!-- Barra compacta de participantes no Mobile -->
-        <div class="lg:hidden px-4 py-2 bg-surface-900/90 border-b border-zinc-800 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
-          <div id="peers-list-mobile" class="flex items-center gap-2"></div>
-          <span class="text-[11px] font-mono text-zinc-500 shrink-0">triop2p-mig-jao-davi</span>
+      <!-- Coluna Principal do Chat -->
+      <section class="flex-1 flex flex-col min-w-0 bg-surface-950">
+
+        <!-- Barra de Mensagem Fixada -->
+        <div id="pinned-message-banner" class="hidden px-4 sm:px-6 py-2 bg-surface-900/95 border-b border-brand-500/30 flex items-center justify-between gap-3 text-xs shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="pin" class="w-3.5 h-3.5 text-brand-400 shrink-0"></i>
+            <span class="font-semibold text-brand-300 shrink-0" id="pinned-msg-sender">Fixado:</span>
+            <span class="text-zinc-300 truncate" id="pinned-msg-text"></span>
+          </div>
+          <button type="button" onclick="unpinMessage(true)" title="Desafixar" class="text-zinc-400 hover:text-white p-1 shrink-0">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
         </div>
 
-        <!-- Painel de Chamada de Vídeo P2P (Ativo durante chamada) -->
-        <div id="video-call-drawer" class="hidden bg-surface-900/95 border-b border-zinc-800 p-3 sm:p-4 shrink-0 z-10">
-          <div class="max-w-5xl mx-auto space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                <span id="call-mode-title" class="text-xs font-semibold text-white">Chamada P2P Ativa</span>
-                <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                  TESTE
-                </span>
-              </div>
-              <div class="flex items-center gap-2">
-                <button id="toggle-mic-btn" type="button" onclick="toggleCallMic()" title="Mutar/Ativar Microfone"
-                  class="p-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-200 border border-zinc-700 transition">
-                  <i data-lucide="mic" class="w-4 h-4"></i>
-                </button>
-                <button id="toggle-cam-btn" type="button" onclick="toggleCallCam()" title="Ligar/Desligar Câmera"
-                  class="p-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-200 border border-zinc-700 transition">
-                  <i data-lucide="video" class="w-4 h-4"></i>
-                </button>
-                <button type="button" onclick="endVideoCall()" title="Encerrar Chamada"
-                  class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-                  <i data-lucide="phone-off" class="w-4 h-4"></i>
-                  <span>Encerrar</span>
-                </button>
+        <!-- Painel de Chamada de Vídeo / Voz / Tela -->
+        <div id="video-call-panel" class="hidden border-b border-zinc-800 bg-surface-900/95 p-4 shrink-0">
+          <div class="max-w-5xl mx-auto">
+            <div id="video-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
+              <!-- Vídeo Local -->
+              <div class="relative rounded-2xl overflow-hidden bg-surface-950 border border-zinc-800 aspect-video flex items-center justify-center">
+                <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover"></video>
+                <div id="local-audio-only-badge" class="hidden flex flex-col items-center gap-2 text-zinc-400">
+                  <div class="w-12 h-12 rounded-full bg-brand-600/20 border border-brand-500/40 flex items-center justify-center text-brand-300">
+                    <i data-lucide="mic" class="w-6 h-6"></i>
+                  </div>
+                  <span class="text-xs font-medium">Modo Apenas Áudio</span>
+                </div>
+                <span id="local-video-label" class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 text-[11px] font-medium text-white">Você</span>
               </div>
             </div>
 
-            <!-- Grade de Vídeos -->
-            <div id="video-streams-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <!-- Vídeo Local -->
-              <div class="relative rounded-2xl overflow-hidden bg-surface-950 border border-zinc-800 aspect-video flex items-center justify-center">
-                <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover scale-x-[-1]"></video>
-                <div id="local-audio-only-badge" class="hidden flex flex-col items-center gap-2 text-zinc-400">
-                  <div class="w-12 h-12 rounded-full bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
-                    <i data-lucide="mic" class="w-6 h-6"></i>
-                  </div>
-                  <span class="text-xs font-medium">Apenas Áudio (Sem Webcam)</span>
-                </div>
-                <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">
-                  Você (Local)
-                </span>
-              </div>
-              <!-- Vídeos Remotos serão inseridos aqui -->
+            <!-- Controles da Chamada -->
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <select id="mic-select" onchange="switchAudioInput(this.value)" title="Selecionar Microfone"
+                class="px-3 py-2 rounded-xl bg-surface-850 border border-zinc-700 text-xs text-zinc-200 max-w-[180px] focus:outline-none">
+                <option value="">Microfone padrão</option>
+              </select>
+
+              <button id="toggle-mic-btn" type="button" onclick="toggleMic()"
+                class="px-3.5 py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700 text-xs font-medium text-white flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="mic" class="w-4 h-4 text-emerald-400"></i>
+                <span>Mutado: Não</span>
+              </button>
+
+              <button id="toggle-cam-btn" type="button" onclick="toggleCam()"
+                class="px-3.5 py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700 text-xs font-medium text-white flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="video" class="w-4 h-4 text-emerald-400"></i>
+                <span>Câmera</span>
+              </button>
+
+              <button id="share-screen-btn" type="button" onclick="toggleScreenShare()"
+                class="px-3.5 py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700 text-xs font-medium text-white flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="monitor-up" class="w-4 h-4 text-brand-400"></i>
+                <span>Tela</span>
+              </button>
+
+              <button type="button" onclick="endVideoCall(true)"
+                class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="phone-off" class="w-4 h-4"></i>
+                <span>Encerrar</span>
+              </button>
             </div>
           </div>
         </div>
 
         <!-- Lista de Mensagens -->
-        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          <div class="flex justify-center">
-            <div class="px-4 py-2 rounded-full bg-surface-900 border border-zinc-800/90 text-xs text-zinc-400 text-center shadow-sm">
-              Conectado à sala fixa <strong class="text-brand-300 font-mono">triop2p-mig-jao-davi</strong>. Aguardando os amigos entrarem.
-            </div>
-          </div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4"></div>
+
+        <!-- Indicador "Digitando..." -->
+        <div id="typing-indicator" class="hidden px-6 py-1.5 text-xs text-brand-300 italic flex items-center gap-2 shrink-0">
+          <span class="inline-flex gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-brand-400 animate-bounce"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-brand-400 animate-bounce [animation-delay:150ms]"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-brand-400 animate-bounce [animation-delay:300ms]"></span>
+          </span>
+          <span id="typing-indicator-text">Alguém está digitando...</span>
         </div>
 
-        <!-- Painel Flutuante de Seleção de GIFs -->
-        <div id="gif-picker-panel" class="hidden absolute bottom-20 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 bg-surface-900 border border-zinc-700/90 rounded-2xl shadow-2xl p-4 z-30">
-          <div class="flex items-center justify-between mb-3">
-            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Enviar GIF</span>
-            <button type="button" onclick="toggleGifPicker()" class="text-zinc-400 hover:text-white">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
+        <!-- Barra de Resposta (Reply) -->
+        <div id="reply-banner" class="hidden px-4 sm:px-6 py-2 bg-surface-900 border-t border-zinc-800 flex items-center justify-between text-xs shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-brand-400 shrink-0"></i>
+            <span class="text-zinc-400 shrink-0">Respondendo a <strong id="reply-target-sender" class="text-white"></strong>:</span>
+            <span id="reply-target-text" class="text-zinc-300 truncate"></span>
           </div>
-          <div class="flex gap-2 mb-3">
-            <input id="gif-url-input" type="url" placeholder="Cole a URL de um .gif ou escolha abaixo..."
-              class="flex-1 px-3 py-1.5 bg-surface-850 border border-zinc-700 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
-            <button type="button" onclick="sendCustomGifUrl()"
-              class="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-medium rounded-xl transition">
-              Enviar
-            </button>
-          </div>
-          <div id="gif-presets-grid" class="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1"></div>
-        </div>
-
-        <!-- Barra de Pré-visualização de Anexo antes do Envio -->
-        <div id="attachment-preview-bar" class="hidden px-4 sm:px-6 py-2.5 bg-surface-900 border-t border-zinc-800 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 overflow-hidden">
-            <img id="attachment-preview-img" src="" alt="Prévia" class="w-12 h-12 rounded-xl object-cover border border-zinc-700 shrink-0" />
-            <div class="truncate">
-              <p id="attachment-preview-name" class="text-xs font-medium text-zinc-200 truncate">imagem.png</p>
-              <p class="text-[11px] text-zinc-400">Pronta para envio P2P</p>
-            </div>
-          </div>
-          <button type="button" onclick="clearPendingAttachment()" class="p-1.5 rounded-lg bg-surface-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <button type="button" onclick="clearReplyTarget()" class="text-zinc-400 hover:text-white p-1">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         </div>
 
-        <!-- Input de Composição de Mensagem -->
-        <footer class="p-3 sm:p-4 bg-surface-900/95 backdrop-blur-md border-t border-zinc-800/90 shrink-0">
-          <form id="chat-form" class="flex items-end gap-2 max-w-5xl mx-auto">
-            <!-- Upload de Imagem -->
-            <label for="image-file-input" title="Enviar imagem do dispositivo"
+        <!-- Seletor de GIFs & Emojis Rápidos -->
+        <div id="gif-drawer" class="hidden border-t border-zinc-800 bg-surface-900/95 p-4 shrink-0">
+          <div class="max-w-3xl mx-auto space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-zinc-300">Emojis Rápidos & GIFs</span>
+              <button type="button" onclick="toggleGifDrawer()" class="text-zinc-400 hover:text-white p-1">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div id="emoji-quick-bar" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex gap-2">
+              <input id="custom-gif-url" type="url" placeholder="Cole a URL direta de um GIF (.gif)..."
+                class="flex-1 px-3 py-2 rounded-xl bg-surface-950 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
+              <button type="button" onclick="sendCustomGifUrl()"
+                class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-semibold text-white transition">
+                Enviar GIF
+              </button>
+            </div>
+            <div id="gif-presets-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+          </div>
+        </div>
+
+        <!-- Barra de Entrada de Mensagem -->
+        <footer class="p-3 sm:p-4 border-t border-zinc-800/90 glass-panel shrink-0">
+          <form id="message-form" class="max-w-4xl mx-auto flex items-end gap-2">
+            <!-- Upload Imagem -->
+            <label for="image-file-input" title="Enviar imagem (ou cole Ctrl+V)"
               class="p-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-zinc-300 hover:text-brand-400 cursor-pointer transition shrink-0">
               <i data-lucide="image" class="w-5 h-5"></i>
               <input id="image-file-input" type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
             </label>
 
-            <!-- Botão URL de Imagem -->
-            <button type="button" onclick="promptImageUrl()" title="Enviar imagem por URL"
-              class="p-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-zinc-300 hover:text-brand-400 transition shrink-0 hidden sm:flex">
-              <i data-lucide="link-2" class="w-5 h-5"></i>
+            <!-- Upload Arquivo P2P -->
+            <label for="generic-file-input" title="Enviar arquivo P2P (até 10 MB)"
+              class="p-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-zinc-300 hover:text-brand-400 cursor-pointer transition shrink-0">
+              <i data-lucide="paperclip" class="w-5 h-5"></i>
+              <input id="generic-file-input" type="file" class="hidden" onchange="handleGenericFileUpload(event)" />
+            </label>
+
+            <!-- GIFs & Emojis -->
+            <button type="button" onclick="toggleGifDrawer()" title="GIFs e Emojis"
+              class="p-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-zinc-300 hover:text-brand-400 transition shrink-0 cursor-pointer">
+              <i data-lucide="smile" class="w-5 h-5"></i>
             </button>
 
-            <!-- Botão GIF -->
-            <button type="button" onclick="toggleGifPicker()" title="Escolher ou colar GIF"
-              class="px-2.5 py-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-xs font-bold tracking-tight text-zinc-300 hover:text-brand-400 transition shrink-0">
-              GIF
+            <!-- Gravar Nota de Voz -->
+            <button id="voice-record-btn" type="button" onclick="toggleVoiceRecording()" title="Gravar mensagem de voz"
+              class="p-2.5 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700/80 text-zinc-300 hover:text-red-400 transition shrink-0 cursor-pointer">
+              <i data-lucide="mic" class="w-5 h-5"></i>
             </button>
 
             <!-- Campo de Texto -->
-            <div class="flex-1 relative">
-              <textarea id="chat-input" rows="1" placeholder="Escreva uma mensagem..."
-                class="w-full px-4 py-2.5 bg-surface-850 border border-zinc-700/80 rounded-2xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 resize-none max-h-32 leading-relaxed"></textarea>
-            </div>
+            <textarea id="message-input" rows="1" placeholder="Escreva uma mensagem, cole um link ou Ctrl+V..."
+              class="flex-1 px-4 py-2.5 rounded-xl bg-surface-900 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 resize-none max-h-32 leading-relaxed"></textarea>
 
-            <!-- Botão Enviar -->
+            <!-- Enviar -->
             <button type="submit" title="Enviar mensagem"
-              class="p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 active:bg-brand-600 text-white font-medium text-sm shadow-lg shadow-brand-600/20 flex items-center gap-1.5 transition shrink-0">
-              <span class="hidden sm:inline">Enviar</span>
+              class="p-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-medium text-sm shadow-lg shadow-brand-600/20 transition flex items-center gap-1.5 shrink-0 cursor-pointer">
               <i data-lucide="send" class="w-4 h-4"></i>
             </button>
           </form>
         </footer>
       </section>
     </div>
-  </div>
 
-  <!-- ===================================================================== -->
-  <!-- TELA 3: PAINEL DE ADMINISTRAÇÃO (/admin) - EXCLUSIVO MIG              -->
-  <!-- ===================================================================== -->
-  <div id="view-admin" class="hidden flex-1 flex flex-col min-h-screen bg-surface-950">
-    <header class="h-16 px-4 sm:px-8 bg-surface-900 border-b border-amber-500/20 flex items-center justify-between sticky top-0 z-20">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-          <i data-lucide="shield" class="w-5 h-5"></i>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="font-bold text-white text-sm sm:text-base">Painel de Administração</h1>
-            <span class="px-2 py-0.5 text-[11px] font-mono rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              ROTA /admin
-            </span>
-          </div>
-          <p class="text-xs text-zinc-400">Controle da sala fixa <code class="text-amber-300">triop2p-mig-jao-davi</code></p>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2.5">
-        <button type="button" onclick="navigateTo('/')"
-          class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
-          <i data-lucide="message-square" class="w-4 h-4"></i>
-          <span>Voltar ao Chat</span>
-        </button>
-        <button type="button" onclick="logout()"
-          class="p-2 rounded-xl bg-surface-850 hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-zinc-800 transition" title="Sair">
-          <i data-lucide="log-out" class="w-4 h-4"></i>
-        </button>
-      </div>
-    </header>
-
-    <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-8 space-y-6">
-      <!-- Cards de Métricas -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium uppercase">
-            <span>Capacidade da Sala</span>
-            <i data-lucide="users" class="w-4 h-4 text-brand-400"></i>
-          </div>
-          <p id="admin-stat-peers" class="text-2xl font-bold text-white mt-2">1 / 3 Peers</p>
-          <p class="text-xs text-zinc-500 mt-1">Sala fixa: triop2p-mig-jao-davi</p>
-        </div>
-
-        <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium uppercase">
-            <span>Mensagens na Sessão</span>
-            <i data-lucide="messages-square" class="w-4 h-4 text-emerald-400"></i>
-          </div>
-          <p id="admin-stat-messages" class="text-2xl font-bold text-white mt-2">0</p>
-          <p class="text-xs text-zinc-500 mt-1">Tráfego direto P2P sem banco</p>
-        </div>
-
-        <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium uppercase">
-            <span>Chamada de Vídeo</span>
-            <i data-lucide="video" class="w-4 h-4 text-amber-400"></i>
-          </div>
-          <p class="text-lg font-bold text-amber-300 mt-2">Restrita a Admin</p>
-          <p class="text-xs text-zinc-500 mt-1">Modo de teste exclusivo para Mig</p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section class="p-6 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h2 class="text-base font-semibold text-white">Gerenciar Membros Conectados</h2>
-              <p class="text-xs text-zinc-400">Desconecte ou bloqueie peers da sala fixa</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg bg-surface-850 border border-zinc-700 text-xs font-mono text-zinc-300">
-              Máx: 3
-            </span>
-          </div>
-
-          <div id="admin-peers-container" class="space-y-2.5"></div>
-
-          <div class="pt-3 border-t border-zinc-800 flex flex-wrap gap-2">
-            <button type="button" onclick="adminClearChatHistory()"
-              class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-              Limpar Histórico da Sala
-            </button>
-            <button type="button" onclick="adminResetBans()"
-              class="px-3.5 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition">
-              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-              Resetar Banimentos
-            </button>
-          </div>
-        </section>
-
-        <section class="p-6 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
+    <!-- =================================================================== -->
+    <!-- PAINEL DE ADMINISTRAÇÃO (/admin - EXCLUSIVO MIG)                    -->
+    <!-- =================================================================== -->
+    <section id="admin-section" class="hidden flex-1 overflow-y-auto p-4 sm:p-8 bg-surface-950">
+      <div class="max-w-5xl mx-auto space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-5">
           <div>
-            <h2 class="text-base font-semibold text-white">Auditoria e Segurança Supabase</h2>
-            <p class="text-xs text-zinc-400">Autenticação conectada ao projeto <code class="text-emerald-400">vsmytujgkkrszclplxsy</code></p>
-          </div>
-
-          <div class="p-3.5 rounded-xl bg-surface-950 border border-zinc-800 text-xs text-zinc-400 space-y-1.5">
-            <p class="text-zinc-200 font-medium">Status da Sala Fixa & Vídeo</p>
-            <p>ID Principal: <code class="text-brand-300">triop2p-mig-jao-davi</code> • Libere testadores de chamada de vídeo abaixo sem dar acesso ao painel <code>/admin</code>.</p>
-          </div>
-
-          <!-- Controle de Permissão de Chamada de Vídeo para Testadores -->
-          <div class="p-4 rounded-2xl bg-surface-850 border border-emerald-500/25 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                <i data-lucide="video" class="w-4 h-4"></i> Testadores de Vídeo (Sem Admin)
-              </span>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-md bg-brand-600/20 border border-brand-500/40 text-brand-300 text-xs font-mono">/admin</span>
+              <h2 class="text-xl font-bold text-white">Painel de Controle • Mig</h2>
             </div>
-            <form onsubmit="adminAddVideoTester(event)" class="flex gap-2">
-              <input id="video-tester-input" type="text" placeholder="Nome de usuário (ex: Jão)"
-                class="flex-1 px-3 py-2 bg-surface-900 border border-zinc-700 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+            <p class="text-xs text-zinc-400 mt-1">Gerenciamento da sala fixa <code class="text-zinc-300">triop2p-mig-jao-davi</code>, permissões de chamada e logs.</p>
+          </div>
+          <button type="button" onclick="navigateToChat()"
+            class="px-4 py-2 rounded-xl bg-surface-850 hover:bg-surface-800 border border-zinc-700 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Voltar ao Chat</span>
+          </button>
+        </div>
+
+        <!-- Métricas -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
+            <p class="text-xs text-zinc-400">Peers Conectados</p>
+            <p id="admin-stat-peers" class="text-2xl font-bold text-white mt-1">1 / 3</p>
+          </div>
+          <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
+            <p class="text-xs text-zinc-400">Mensagens na Sessão</p>
+            <p id="admin-stat-msgs" class="text-2xl font-bold text-white mt-1">0</p>
+          </div>
+          <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800">
+            <p class="text-xs text-zinc-400">Papel da Malha</p>
+            <p id="admin-stat-role" class="text-2xl font-bold text-emerald-400 mt-1">Host</p>
+          </div>
+        </div>
+
+        <!-- Gerenciar Membros & Testadores de Vídeo -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-white">Membros Conectados</h3>
+              <button type="button" onclick="adminClearRoomHistory()"
+                class="px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-medium transition cursor-pointer">
+                Limpar Histórico da Sala
+              </button>
+            </div>
+            <div id="admin-peers-container" class="space-y-2 text-xs text-zinc-400"></div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800 space-y-4">
+            <div>
+              <h3 class="text-sm font-bold text-white">Liberar Chamada de Vídeo (Sem Admin)</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Adicione o nome do amigo (ex: Jão ou Davi) para permitir chamadas de teste.</p>
+            </div>
+            <form onsubmit="handleAddVideoTester(event)" class="flex gap-2">
+              <input id="tester-username-input" type="text" placeholder="Nome do amigo..."
+                class="flex-1 px-3 py-2 rounded-xl bg-surface-950 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
               <button type="submit"
-                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shrink-0">
-                Liberar Vídeo
+                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition cursor-pointer">
+                Liberar
               </button>
             </form>
-            <div id="admin-video-testers-list" class="flex flex-wrap gap-2"></div>
+            <div id="admin-testers-list" class="flex flex-wrap gap-2"></div>
           </div>
+        </div>
 
-          <div class="pt-2">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">Log de Auditoria da Sessão</h3>
-            <div id="admin-audit-log" class="h-44 overflow-y-auto p-3 rounded-xl bg-surface-950 border border-zinc-800 font-mono text-[11px] text-zinc-400 space-y-1"></div>
-          </div>
-        </section>
+        <!-- Logs de Auditoria -->
+        <div class="p-5 rounded-2xl bg-surface-900 border border-zinc-800 space-y-3">
+          <h3 class="text-sm font-bold text-white">Logs de Auditoria</h3>
+          <div id="admin-audit-logs" class="max-h-56 overflow-y-auto space-y-1.5 font-mono text-xs text-zinc-400 bg-surface-950 p-3.5 rounded-xl border border-zinc-800/80"></div>
+        </div>
       </div>
-    </main>
+    </section>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL: INPUT DE URL DE IMAGEM                                         -->
-  <!-- ===================================================================== -->
-  <div id="image-url-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-surface-900 border border-zinc-800 rounded-2xl shadow-2xl p-6 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-white">Enviar Imagem por URL</h3>
-        <button type="button" onclick="closeImageUrlModal()" class="text-zinc-400 hover:text-white p-1">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-      <form id="image-url-form" class="space-y-3">
-        <input id="external-image-url" type="url" required placeholder="https://exemplo.com/foto.jpg"
-          class="w-full px-3.5 py-2.5 bg-surface-850 border border-zinc-700 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-medium text-sm transition">
-          Anexar Imagem
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- LÓGICA DA APLICAÇÃO (SUPABASE + SALA FIXA + VÍDEO ADMIN + ROTA /admin) -->
+  <!-- SCRIPT PRINCIPAL                                                      -->
   <!-- ===================================================================== -->
   <script>
-    /**
-     * CONFIGURAÇÃO DO SUPABASE AUTH E SALA FIXA
-     */
-    const MAX_ROOM_MEMBERS = 3;
-    const FIXED_ROOM_ID = 'triop2p-mig-jao-davi';
-    const STORAGE_MESSAGES_KEY = 'triop2p_saved_messages_v1';
-    const STORAGE_VIDEO_TESTERS_KEY = 'triop2p_video_testers_v1';
+    // =========================================================================
+    // 1. CONFIGURAÇÃO DO SUPABASE E CONSTANTES DA SALA
+    // =========================================================================
     const SUPABASE_URL = 'https://vsmytujgkkrszclplxsy.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_FK8Uqmg5CXutHiftHqpAPQ_hXul-wZN';
-    const SUPABASE_MESSAGES_TABLE = 'room_messages';
 
+    const FIXED_ROOM_ID = 'triop2p-mig-jao-davi';
+    const ADMIN_USERNAME = 'mig';
+    const ADMIN_EMAIL = 'miguelphpro@gmail.com';
+    const MAX_PEERS = 3;
+
+    const STORAGE_KEYS = {
+      MESSAGES: 'triop2p_saved_messages_v2',
+      TESTERS: 'triop2p_video_testers_v2',
+      LOGS: 'triop2p_audit_logs_v2'
+    };
+
+    const QUICK_EMOJIS = ['😂', '🔥', '👍', '❤️', '💀', '😭', '🎮', '🚀', '👀', '✅'];
+    const GIF_PRESETS = [
+      { label: 'Joinha', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
+      { label: 'Pipoca', url: 'https://media.giphy.com/media/pUeXcg80cO8I8/giphy.gif' },
+      { label: 'Explosão', url: 'https://media.giphy.com/media/oe33xf3B50fsc/giphy.gif' },
+      { label: 'Digitando', url: 'https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif' },
+      { label: 'Aplausos', url: 'https://media.giphy.com/media/l3q2XhfQ8oCkm1Ts4/giphy.gif' },
+      { label: 'GG', url: 'https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif' }
+    ];
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
     const state = {
+      supabase: null,
       session: null,
-      supabaseClient: null,
       peer: null,
-      myPeerId: '',
       isRoomHost: false,
-      connections: new Map(), // peerId -> { conn, username, role, connectedAt }
-      bannedUsers: new Set(JSON.parse(localStorage.getItem('triop2p_banned') || '[]')),
-      videoTesters: new Set(JSON.parse(localStorage.getItem(STORAGE_VIDEO_TESTERS_KEY) || '[]')),
+      connections: new Map(), // peerId -> { conn, username, role }
+      peerPings: new Map(),   // peerId -> ms
       messages: [],
-      pendingAttachment: null,
-      broadcastChannel: null,
+      videoTesters: new Set(),
       auditLogs: [],
-      // Estado da Chamada de Vídeo
+      bannedUsers: new Set(),
+      pinnedMessage: null,
+      replyTarget: null,
+      // Chamada WebRTC
       localStream: null,
-      mediaCalls: new Map(), // peerId -> MediaConnection
+      screenStream: null,
+      activeMediaCalls: new Map(), // peerId -> MediaConnection
       micEnabled: true,
       camEnabled: true,
+      // Gravação de Voz & Digitando
+      mediaRecorder: null,
+      audioChunks: [],
+      isRecordingVoice: false,
+      typingTimeout: null,
+      remoteTypingUsers: new Map(),
+      // PWA
       deferredInstallPrompt: null
     };
 
+    // =========================================================================
+    // 3. INICIALIZAÇÃO
+    // =========================================================================
     window.addEventListener('DOMContentLoaded', async () => {
       setupPwaSupport();
-      lucide.createIcons();
       renderGifPresets();
-      loadSavedMessages();
+      renderEmojiQuickBar();
+      loadLocalData();
       initSupabaseClient();
-      await restoreSession();
-      await loadCloudRoomMessages();
-      handleRouting();
       bindEvents();
+      await restoreSession();
+      handleRouting();
+      lucide.createIcons();
+
+      setInterval(sendPingToPeers, 5000);
     });
-
-    // =========================================================================
-    // 0. SUPORTE A PWA (INSTALAÇÃO COMO APP NO ANDROID, IOS E WINDOWS)
-    // =========================================================================
-    function setupPwaSupport() {
-      try {
-        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#4f46e5"/><circle cx="256" cy="256" r="110" fill="none" stroke="#ffffff" stroke-width="32"/><circle cx="256" cy="256" r="36" fill="#34d399"/></svg>`;
-        const iconDataUrl = `data:image/svg+xml;base64,${btoa(iconSvg)}`;
-        const manifest = {
-          name: 'TrioP2P • Sala Privada',
-          short_name: 'TrioP2P',
-          description: 'Chat P2P privado e chamada de vídeo entre 3 amigos',
-          start_url: window.location.href.split('#')[0],
-          display: 'standalone',
-          background_color: '#07070a',
-          theme_color: '#0f1016',
-          icons: [
-            { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-            { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-          ]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        const manifestLink = document.getElementById('pwa-manifest-link');
-        if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-          e.preventDefault();
-          state.deferredInstallPrompt = e;
-          document.getElementById('pwa-install-btn-auth')?.classList.remove('hidden');
-          document.getElementById('pwa-install-btn-chat')?.classList.remove('hidden');
-          lucide.createIcons();
-        });
-      } catch {}
-    }
-
-    async function triggerPwaInstall() {
-      if (!state.deferredInstallPrompt) {
-        showToast('No navegador, abra o menu (⋮) e toque em "Instalar aplicativo" ou "Adicionar à tela inicial".', 'info');
-        return;
-      }
-      state.deferredInstallPrompt.prompt();
-      const { outcome } = await state.deferredInstallPrompt.userChoice;
-      if (outcome === 'accepted') {
-        state.deferredInstallPrompt = null;
-        document.getElementById('pwa-install-btn-auth')?.classList.add('hidden');
-        document.getElementById('pwa-install-btn-chat')?.classList.add('hidden');
-      }
-    }
 
     function initSupabaseClient() {
       try {
         if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
-          state.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: {
-              persistSession: true,
-              autoRefreshToken: true,
-              detectSessionInUrl: false
-            }
-          });
+          state.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         }
       } catch (err) {
-        console.error('Erro ao inicializar Supabase:', err);
+        console.error('Erro ao iniciar Supabase:', err);
       }
     }
 
+    function loadLocalData() {
+      try {
+        const savedMsgs = JSON.parse(localStorage.getItem(STORAGE_KEYS.MESSAGES) || '[]');
+        if (Array.isArray(savedMsgs)) state.messages = savedMsgs;
+
+        const savedTesters = JSON.parse(localStorage.getItem(STORAGE_KEYS.TESTERS) || '[]');
+        if (Array.isArray(savedTesters)) {
+          savedTesters.forEach((t) => state.videoTesters.add(String(t).toLowerCase()));
+        }
+
+        const savedLogs = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOGS) || '[]');
+        if (Array.isArray(savedLogs)) state.auditLogs = savedLogs;
+      } catch {}
+    }
+
+    function saveMessagesLocally() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.MESSAGES, JSON.stringify(state.messages.slice(-150)));
+      } catch {}
+    }
+
+    function saveTestersLocally() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.TESTERS, JSON.stringify(Array.from(state.videoTesters)));
+      } catch {}
+    }
+
+    function addAuditLog(text) {
+      const entry = `[${new Date().toLocaleTimeString('pt-BR')}] ${text}`;
+      state.auditLogs.unshift(entry);
+      state.auditLogs = state.auditLogs.slice(0, 80);
+      try {
+        localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(state.auditLogs));
+      } catch {}
+      if (isAdminRoute()) renderAdminDashboard();
+    }
+
+    // =========================================================================
+    // 4. PWA (INSTALAÇÃO COMO APP NO CELULAR E PC)
+    // =========================================================================
+    function setupPwaSupport() {
+      try {
+        const svgIcon = encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#4f46e5"/><circle cx="256" cy="256" r="120" fill="none" stroke="#fff" stroke-width="32"/><circle cx="256" cy="256" r="36" fill="#fff"/></svg>`
+        );
+        const manifest = {
+          name: 'TrioP2P • Sala Privada',
+          short_name: 'TrioP2P',
+          start_url: './',
+          display: 'standalone',
+          background_color: '#09090b',
+          theme_color: '#09090b',
+          icons: [{ src: `data:image/svg+xml,${svgIcon}`, sizes: '512x512', type: 'image/svg+xml' }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(link);
+      } catch {}
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        document.getElementById('pwa-install-btn-auth')?.classList.remove('hidden');
+        document.getElementById('pwa-install-btn-app')?.classList.remove('hidden');
+      });
+    }
+
+    async function triggerPwaInstall() {
+      if (!state.deferredInstallPrompt) {
+        showToast('Use o menu do navegador → "Instalar aplicativo" ou "Adicionar à tela inicial".', 'info');
+        return;
+      }
+      state.deferredInstallPrompt.prompt();
+      await state.deferredInstallPrompt.userChoice;
+      state.deferredInstallPrompt = null;
+    }
+
+    // =========================================================================
+    // 5. AUTENTICAÇÃO VIA SUPABASE AUTH
+    // =========================================================================
     function bindEvents() {
-      const authForm = document.getElementById('auth-form');
-      if (authForm) {
-        authForm.addEventListener('submit', handleAuthSubmit);
+      const loginForm = document.getElementById('login-form');
+      if (loginForm) {
+        loginForm.addEventListener('submit', handleLoginSubmit);
       }
 
-      const chatForm = document.getElementById('chat-form');
-      if (chatForm) {
-        chatForm.addEventListener('submit', handleChatSubmit);
+      const msgForm = document.getElementById('message-form');
+      if (msgForm) {
+        msgForm.addEventListener('submit', handleMessageSubmit);
       }
 
-      const chatInput = document.getElementById('chat-input');
-      if (chatInput) {
-        chatInput.addEventListener('keydown', (e) => {
+      const msgInput = document.getElementById('message-input');
+      if (msgInput) {
+        msgInput.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            chatForm.dispatchEvent(new Event('submit'));
+            handleMessageSubmit(e);
           }
         });
-        chatInput.addEventListener('input', () => {
-          chatInput.style.height = 'auto';
-          chatInput.style.height = `${Math.min(chatInput.scrollHeight, 128)}px`;
+        msgInput.addEventListener('input', () => {
+          msgInput.style.height = 'auto';
+          msgInput.style.height = Math.min(msgInput.scrollHeight, 128) + 'px';
+          notifyTyping();
         });
-      }
-
-      const imageUrlForm = document.getElementById('image-url-form');
-      if (imageUrlForm) {
-        imageUrlForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const urlInput = document.getElementById('external-image-url');
-          const url = urlInput.value.trim();
-          if (url) {
-            state.pendingAttachment = {
-              type: 'image',
-              dataUrl: url,
-              name: url.split('/').pop() || 'imagem-externa'
-            };
-            renderAttachmentPreview();
-            urlInput.value = '';
-            closeImageUrlModal();
+        msgInput.addEventListener('paste', (e) => {
+          const items = e.clipboardData?.items || [];
+          for (const item of items) {
+            if (item.type.startsWith('image/')) {
+              e.preventDefault();
+              processImageFile(item.getAsFile());
+              return;
+            }
           }
         });
       }
@@ -698,348 +648,262 @@
       window.addEventListener('popstate', handleRouting);
     }
 
-    function togglePasswordVisibility() {
-      const input = document.getElementById('auth-password');
-      const icon = document.getElementById('eye-icon');
-      if (!input || !icon) return;
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.setAttribute('data-lucide', 'eye-off');
-      } else {
-        input.type = 'password';
-        icon.setAttribute('data-lucide', 'eye');
-      }
-      lucide.createIcons();
+    function isUserAdmin(username, email) {
+      const u = (username || '').trim().toLowerCase();
+      const e = (email || '').trim().toLowerCase();
+      return u === ADMIN_USERNAME || e === ADMIN_EMAIL;
     }
 
-    function showAuthAlert(message, type = 'error') {
-      const box = document.getElementById('auth-alert');
-      const text = document.getElementById('auth-alert-text');
-      const icon = document.getElementById('auth-alert-icon');
-      if (!box || !text) return;
-
-      box.classList.remove('hidden', 'bg-rose-500/15', 'border-rose-500/30', 'text-rose-300', 'bg-amber-500/15', 'border-amber-500/30', 'text-amber-300', 'bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
-      if (type === 'success') {
-        box.classList.add('bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
-        icon?.setAttribute('data-lucide', 'check-circle');
-      } else if (type === 'warning') {
-        box.classList.add('bg-amber-500/15', 'border-amber-500/30', 'text-amber-300');
-        icon?.setAttribute('data-lucide', 'alert-triangle');
-      } else {
-        box.classList.add('bg-rose-500/15', 'border-rose-500/30', 'text-rose-300');
-        icon?.setAttribute('data-lucide', 'alert-circle');
-      }
-      text.textContent = message;
-      lucide.createIcons();
-    }
-
-    async function handleAuthSubmit(e) {
+    async function handleLoginSubmit(e) {
       e.preventDefault();
-      const usernameInput = document.getElementById('auth-username').value.trim();
-      const emailInput = document.getElementById('auth-email').value.trim();
-      const passwordInput = document.getElementById('auth-password').value;
-      const btn = document.getElementById('auth-submit-btn');
+      hideAuthError();
 
-      if (!usernameInput || !emailInput || !passwordInput) {
-        showAuthAlert('Preencha usuário, e-mail e senha.', 'error');
+      const rawUsername = document.getElementById('login-username').value.trim();
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn = document.getElementById('login-submit-btn');
+
+      if (!rawUsername || !email || !password) {
+        showAuthError('Preencha nome de exibição, e-mail e senha.');
         return;
       }
 
-      if (state.bannedUsers.has(usernameInput.toLowerCase())) {
-        showAuthAlert('Acesso bloqueado: este usuário foi banido pelo administrador da sala.', 'error');
-        return;
-      }
-
-      if (!state.supabaseClient) {
-        showAuthAlert('Erro de configuração: cliente Supabase não inicializado.', 'error');
+      if (!state.supabase) {
+        showAuthError('Cliente Supabase não inicializado.');
         return;
       }
 
       btn.disabled = true;
-      btn.classList.add('opacity-70', 'cursor-not-allowed');
+      btn.innerHTML = '<span>Validando acesso...</span>';
 
       try {
-        const { data, error } = await state.supabaseClient.auth.signInWithPassword({
-          email: emailInput,
-          password: passwordInput
-        });
-
-        if (error) {
-          if (error.message && error.message.toLowerCase().includes('email not confirmed')) {
-            showAuthAlert('Acesso bloqueado: Email not confirmed. Confirme o e-mail ou marque "Confirm user" no painel do Supabase.', 'warning');
-          } else {
-            showAuthAlert(`Acesso bloqueado: ${error.message || 'Credenciais inválidas.'}`, 'error');
-          }
+        const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
+        if (error || !data?.user) {
+          showAuthError(`Acesso bloqueado: ${error?.message || 'Credenciais inválidas.'}`);
           return;
         }
 
-        const authUser = data.user;
-        const isMigAccount =
-          usernameInput.toLowerCase() === 'mig' ||
-          (authUser?.email && authUser.email.toLowerCase() === 'miguelphpro@gmail.com');
+        const adminFlag = isUserAdmin(rawUsername, data.user.email);
+        const finalUsername = adminFlag && rawUsername.toLowerCase() !== 'mig' ? 'Mig' : rawUsername;
 
-        const resolvedUsername = isMigAccount ? 'Mig' : usernameInput;
-        const resolvedRole = isMigAccount ? 'admin' : 'member';
+        // Salva username nos metadados do usuário
+        await state.supabase.auth.updateUser({
+          data: { username: finalUsername, role: adminFlag ? 'admin' : 'member' }
+        }).catch(() => {});
 
-        try {
-          await state.supabaseClient.auth.updateUser({
-            data: { username: resolvedUsername, role: resolvedRole }
-          });
-        } catch {}
-
-        state.session = {
-          userId: authUser.id,
-          email: authUser.email,
-          username: resolvedUsername,
-          role: resolvedRole,
-          accessToken: data.session?.access_token || ''
-        };
-
-        updateUserUI();
-        await loadCloudRoomMessages();
-        initPeerConnection();
-        handleRouting();
-        showToast(`Bem-vindo, ${resolvedUsername}!`, 'success');
+        establishSession({
+          id: data.user.id,
+          email: data.user.email,
+          username: finalUsername,
+          role: adminFlag ? 'admin' : 'member'
+        });
       } catch (err) {
-        showAuthAlert('Falha na comunicação com o servidor de autenticação.', 'error');
+        showAuthError(`Erro de conexão: ${err.message}`);
       } finally {
         btn.disabled = false;
-        btn.classList.remove('opacity-70', 'cursor-not-allowed');
+        btn.innerHTML = '<i data-lucide="log-in" class="w-4 h-4"></i><span>Entrar na Sala</span>';
+        lucide.createIcons();
       }
     }
 
     async function restoreSession() {
-      if (!state.supabaseClient) return;
+      if (!state.supabase) return;
       try {
-        const { data } = await state.supabaseClient.auth.getSession();
-        const supaSession = data?.session;
-        if (supaSession && supaSession.user) {
-          const user = supaSession.user;
-          const meta = user.user_metadata || {};
-          const isMig =
-            (meta.username && String(meta.username).toLowerCase() === 'mig') ||
-            (user.email && user.email.toLowerCase() === 'miguelphpro@gmail.com');
+        const { data } = await state.supabase.auth.getSession();
+        const user = data?.session?.user;
+        if (!user) return;
 
-          const username = isMig ? 'Mig' : (meta.username || user.email.split('@')[0]);
-          const role = isMig ? 'admin' : (meta.role || 'member');
+        const metaName = user.user_metadata?.username || user.email.split('@')[0];
+        const adminFlag = isUserAdmin(metaName, user.email);
+        const finalUsername = adminFlag ? 'Mig' : metaName;
 
-          if (state.bannedUsers.has(username.toLowerCase())) {
-            await logout();
-            return;
-          }
+        establishSession({
+          id: user.id,
+          email: user.email,
+          username: finalUsername,
+          role: adminFlag ? 'admin' : 'member'
+        });
+      } catch {}
+    }
 
-          state.session = {
-            userId: user.id,
-            email: user.email,
-            username,
-            role,
-            accessToken: supaSession.access_token
-          };
-          updateUserUI();
-          initPeerConnection();
-        }
-      } catch (err) {
-        console.error('Erro ao restaurar sessão:', err);
-      }
+    async function establishSession(sessionObj) {
+      state.session = sessionObj;
+      document.getElementById('auth-view').classList.add('hidden');
+      document.getElementById('app-view').classList.remove('hidden');
+
+      updateRolePermissionsUI();
+      addAuditLog(`Sessão iniciada por ${sessionObj.username} (${sessionObj.role})`);
+
+      await loadCloudRoomMessages();
+      renderAllMessages();
+      renderPeersList();
+      initP2PNode();
+      handleRouting();
     }
 
     async function logout() {
-      try {
-        if (state.supabaseClient) {
-          await state.supabaseClient.auth.signOut();
-        }
-      } catch {}
       endVideoCall(false);
       if (state.peer) {
-        state.peer.destroy();
+        try { state.peer.destroy(); } catch {}
         state.peer = null;
       }
       state.connections.clear();
       state.session = null;
-      navigateTo('/');
-      handleRouting();
-    }
-
-    function isAdminRoute() {
-      const path = window.location.pathname || '';
-      const hash = window.location.hash || '';
-      return path.endsWith('/admin') || hash === '#/admin' || hash === '#admin';
-    }
-
-    function navigateTo(targetRoute) {
-      if (targetRoute === '/admin') {
-        window.location.hash = '#/admin';
-      } else {
-        window.location.hash = '';
+      if (state.supabase) {
+        await state.supabase.auth.signOut().catch(() => {});
       }
-      handleRouting();
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('auth-view').classList.remove('hidden');
+      showToast('Você saiu da sala.', 'info');
+    }
+
+    function updateRolePermissionsUI() {
+      if (!state.session) return;
+      const isAdmin = state.session.role === 'admin';
+      const isTester = state.videoTesters.has(state.session.username.toLowerCase());
+
+      const adminBtn = document.getElementById('admin-nav-btn');
+      if (isAdmin) adminBtn.classList.remove('hidden');
+      else adminBtn.classList.add('hidden');
+
+      const videoBtn = document.getElementById('video-call-btn');
+      if (isAdmin || isTester) videoBtn.classList.remove('hidden');
+      else videoBtn.classList.add('hidden');
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById('auth-error-box');
+      document.getElementById('auth-error-text').textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function hideAuthError() {
+      document.getElementById('auth-error-box').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. ROTEAMENTO (/admin E #/admin)
+    // =========================================================================
+    function isAdminRoute() {
+      return window.location.hash === '#/admin' || window.location.pathname.endsWith('/admin');
     }
 
     function handleRouting() {
-      const authView = document.getElementById('view-auth');
-      const chatView = document.getElementById('view-chat');
-      const adminView = document.getElementById('view-admin');
-
-      if (!state.session) {
-        authView.classList.remove('hidden');
-        chatView.classList.add('hidden');
-        adminView.classList.add('hidden');
-        return;
-      }
-
-      authView.classList.add('hidden');
+      if (!state.session) return;
+      const chatSec = document.getElementById('chat-section');
+      const adminSec = document.getElementById('admin-section');
+      const navLabel = document.getElementById('admin-nav-label');
 
       if (isAdminRoute()) {
-        if (!isUserAdmin(state.session)) {
-          showToast('Acesso negado: o painel /admin é exclusivo para o usuário Mig.', 'error');
-          window.location.hash = '';
-          chatView.classList.remove('hidden');
-          adminView.classList.add('hidden');
+        if (state.session.role !== 'admin') {
+          showToast('Acesso negado: rota /admin exclusiva para Mig.', 'error');
+          navigateToChat();
           return;
         }
-        chatView.classList.add('hidden');
-        adminView.classList.remove('hidden');
+        chatSec.classList.add('hidden');
+        adminSec.classList.remove('hidden');
+        navLabel.textContent = 'Chat';
         renderAdminDashboard();
       } else {
-        chatView.classList.remove('hidden');
-        adminView.classList.add('hidden');
-        updateUserUI();
+        adminSec.classList.add('hidden');
+        chatSec.classList.remove('hidden');
+        navLabel.textContent = '/admin';
       }
       lucide.createIcons();
     }
 
-    function isUserAdmin(sessionObj) {
-      if (!sessionObj) return false;
-      return sessionObj.username.toLowerCase() === 'mig' && sessionObj.role === 'admin';
+    function toggleAdminView() {
+      if (isAdminRoute()) navigateToChat();
+      else window.location.hash = '#/admin';
     }
 
-    function canUserStartVideoCall(sessionObj) {
-      if (!sessionObj) return false;
-      if (isUserAdmin(sessionObj)) return true;
-      return state.videoTesters.has(sessionObj.username.toLowerCase());
-    }
-
-    function updateUserUI() {
-      if (!state.session) return;
-      document.getElementById('header-username').textContent = state.session.username;
-      const admin = isUserAdmin(state.session);
-      const canVideo = canUserStartVideoCall(state.session);
-      document.getElementById('header-role').textContent = admin
-        ? 'Administrador (/admin)'
-        : (canVideo ? 'Membro • Vídeo Liberado' : 'Membro TrioP2P');
-
-      const adminBtn = document.getElementById('nav-admin-btn');
-      const videoBtn = document.getElementById('admin-video-call-btn');
-      if (admin) {
-        adminBtn.classList.remove('hidden');
-      } else {
-        adminBtn.classList.add('hidden');
-      }
-
-      if (canVideo) {
-        videoBtn.classList.remove('hidden');
-        const label = videoBtn.querySelector('span');
-        if (label) label.textContent = admin ? 'Vídeo (Admin)' : 'Vídeo (Teste)';
-      } else {
-        videoBtn.classList.add('hidden');
-      }
-      renderPeersList();
+    function navigateToChat() {
+      window.location.hash = '';
+      handleRouting();
     }
 
     // =========================================================================
-    // 3. CONEXÃO P2P EM MALHA (SALA FIXA: triop2p-mig-jao-davi)
+    // 7. REDE P2P MESH (WEBRTC VIA PEERJS - SALA FIXA triop2p-mig-jao-davi)
     // =========================================================================
-    function initPeerConnection() {
+    function initP2PNode(forceAsHost = false) {
       if (!state.session || typeof Peer === 'undefined') return;
       if (state.peer) {
-        state.peer.destroy();
-        state.peer = null;
+        try { state.peer.destroy(); } catch {}
       }
 
-      setRoomStatus('Conectando à sala fixa...', 'amber');
-      const peer = new Peer(FIXED_ROOM_ID, {
-        debug: 0
-      });
+      updateP2PStatus('Conectando...', 'amber');
+      const targetId = forceAsHost ? FIXED_ROOM_ID : FIXED_ROOM_ID;
+      const peer = new Peer(targetId, { debug: 0 });
       state.peer = peer;
 
-      peer.on('open', (id) => {
-        state.myPeerId = id;
+      peer.on('open', () => {
         state.isRoomHost = true;
-        setRoomStatus('Host ativo na sala fixa', 'emerald');
+        updateP2PStatus('Online (Host)', 'emerald');
+        addAuditLog(`Sala fixa assumida como Host (${FIXED_ROOM_ID})`);
         renderPeersList();
-        addAuditLog(`${state.session.username} assumiu a sala fixa ${FIXED_ROOM_ID}.`);
+        if (isAdminRoute()) renderAdminDashboard();
       });
+
+      peer.on('connection', (conn) => setupDataConnection(conn));
+      peer.on('call', (incomingCall) => handleIncomingMediaCall(incomingCall));
 
       peer.on('error', (err) => {
-        if (err && err.type === 'unavailable-id') {
-          state.isRoomHost = false;
-          const fallbackId = `${FIXED_ROOM_ID}-${state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Math.floor(Math.random() * 900 + 100)}`;
-          const clientPeer = new Peer(fallbackId, { debug: 0 });
-          state.peer = clientPeer;
-
-          clientPeer.on('open', (clientId) => {
-            state.myPeerId = clientId;
-            connectToPeer(FIXED_ROOM_ID);
-          });
-
-          clientPeer.on('connection', (conn) => registerDataConnection(conn));
-          clientPeer.on('call', (call) => handleIncomingMediaCall(call));
-          clientPeer.on('error', (cErr) => {
-            console.error('Erro Peer cliente:', cErr);
-            setRoomStatus('Erro de rede P2P', 'rose');
-          });
+        if (err.type === 'unavailable-id') {
+          // O ID fixo já está ocupado pelo Host -> entra como cliente com ID aleatório e conecta ao Host
+          try { peer.destroy(); } catch {}
+          connectAsRoomGuest();
         } else {
-          console.error('Erro Peer:', err);
-          setRoomStatus('Reconectando P2P...', 'amber');
+          updateP2PStatus('Reconectando...', 'amber');
         }
       });
-
-      peer.on('connection', (conn) => registerDataConnection(conn));
-      peer.on('call', (call) => handleIncomingMediaCall(call));
     }
 
-    function reconnectFixedRoom() {
+    function connectAsRoomGuest() {
       if (!state.session) return;
-      showToast('Sincronizando conexão com a sala fixa...', 'info');
-      initPeerConnection();
+      const guestId = `${FIXED_ROOM_ID}-${state.session.username.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Math.random().toString(36).slice(2, 6)}`;
+      const guestPeer = new Peer(guestId, { debug: 0 });
+      state.peer = guestPeer;
+      state.isRoomHost = false;
+
+      guestPeer.on('open', () => {
+        updateP2PStatus('Conectado à Sala', 'emerald');
+        const conn = guestPeer.connect(FIXED_ROOM_ID, { reliable: true });
+        setupDataConnection(conn);
+        renderPeersList();
+      });
+
+      guestPeer.on('connection', (conn) => setupDataConnection(conn));
+      guestPeer.on('call', (incomingCall) => handleIncomingMediaCall(incomingCall));
     }
 
-    function connectToPeer(targetPeerId) {
-      if (!state.peer || targetPeerId === state.myPeerId || state.connections.has(targetPeerId)) return;
-      if (1 + state.connections.size >= MAX_ROOM_MEMBERS) return;
-
-      try {
-        const conn = state.peer.connect(targetPeerId, { reliable: true });
-        registerDataConnection(conn);
-      } catch (e) {
-        console.error('Falha ao conectar ao peer:', e);
+    function setupDataConnection(conn) {
+      if (!conn) return;
+      if (state.connections.size >= MAX_PEERS - 1 && !state.connections.has(conn.peer)) {
+        try { conn.close(); } catch {}
+        return;
       }
-    }
 
-    function registerDataConnection(conn) {
       conn.on('open', () => {
-        if (1 + state.connections.size >= MAX_ROOM_MEMBERS && !state.connections.has(conn.peer)) {
-          conn.send({ type: 'ROOM_FULL' });
-          setTimeout(() => conn.close(), 200);
-          return;
+        if (!state.connections.has(conn.peer)) {
+          state.connections.set(conn.peer, { conn, username: 'Amigo', role: 'member' });
         }
 
-        state.connections.set(conn.peer, {
-          conn,
-          username: 'Conectando...',
-          role: 'member',
-          connectedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-        });
-
+        // Envia apresentação (HELLO) + lista de testadores + histórico recente
         conn.send({
           type: 'HELLO',
           username: state.session.username,
           role: state.session.role,
-          knownPeers: Array.from(state.connections.keys()).filter((id) => id !== conn.peer)
+          peerIds: Array.from(state.connections.keys()),
+          videoTesters: Array.from(state.videoTesters),
+          pinnedMessage: state.pinnedMessage
         });
 
-        setRoomStatus('Conectado à malha P2P', 'emerald');
+        if (state.messages.length > 0) {
+          conn.send({ type: 'SYNC_HISTORY', messages: state.messages.slice(-50) });
+        }
+
         renderPeersList();
+        if (isAdminRoute()) renderAdminDashboard();
       });
 
       conn.on('data', (data) => handlePeerData(conn, data));
@@ -1047,18 +911,19 @@
       conn.on('close', () => {
         const info = state.connections.get(conn.peer);
         state.connections.delete(conn.peer);
-        removeRemoteVideoCard(conn.peer);
-        if (info && info.username && info.username !== 'Conectando...') {
-          appendSystemMessage(`${info.username} saiu da sala.`);
-        }
+        state.peerPings.delete(conn.peer);
+        removeRemoteVideoElement(conn.peer);
         renderPeersList();
         if (isAdminRoute()) renderAdminDashboard();
-      });
 
-      conn.on('error', () => {
-        state.connections.delete(conn.peer);
-        removeRemoteVideoCard(conn.peer);
-        renderPeersList();
+        if (info?.username) {
+          appendSystemMessage(`${info.username} saiu da sala.`);
+        }
+
+        // Se o Host desconectou, assume o ID fixo da sala automaticamente
+        if (conn.peer === FIXED_ROOM_ID && !state.isRoomHost) {
+          setTimeout(() => initP2PNode(true), 800);
+        }
       });
     }
 
@@ -1068,154 +933,198 @@
       switch (data.type) {
         case 'HELLO': {
           if (state.bannedUsers.has((data.username || '').toLowerCase())) {
-            conn.send({ type: 'BANNED' });
+            conn.send({ type: 'KICK', reason: 'Você foi removido pelo administrador.' });
             setTimeout(() => conn.close(), 200);
             return;
           }
 
-          const existing = state.connections.get(conn.peer);
-          const isNew = !existing || existing.username === 'Conectando...';
-
+          const prev = state.connections.get(conn.peer);
+          const isFirstGreeting = !prev || prev.username === 'Amigo';
           state.connections.set(conn.peer, {
             conn,
             username: data.username || 'Amigo',
-            role: data.role || 'member',
-            connectedAt: existing?.connectedAt || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            role: data.role || 'member'
           });
 
-          if (isNew) {
-            appendSystemMessage(`${data.username} entrou na sala!`);
-            addAuditLog(`${data.username} conectou-se (${conn.peer}).`);
-
-            if (isUserAdmin(state.session)) {
-              conn.send({
-                type: 'SYNC_VIDEO_TESTERS',
-                testers: Array.from(state.videoTesters)
-              });
-            }
-
-            if (state.messages.length > 0) {
-              conn.send({
-                type: 'SYNC_HISTORY',
-                messages: state.messages.slice(-60)
-              });
-            }
-
-            if (canUserStartVideoCall(state.session) && state.localStream && !state.mediaCalls.has(conn.peer)) {
-              callPeerWithVideo(conn.peer);
-            }
+          if (Array.isArray(data.videoTesters)) {
+            data.videoTesters.forEach((t) => state.videoTesters.add(String(t).toLowerCase()));
+            saveTestersLocally();
+            updateRolePermissionsUI();
           }
 
-          if (Array.isArray(data.knownPeers)) {
-            data.knownPeers.forEach((peerId) => {
-              if (peerId !== state.myPeerId && !state.connections.has(peerId)) {
-                connectToPeer(peerId);
+          if (data.pinnedMessage && !state.pinnedMessage) {
+            applyPinnedMessage(data.pinnedMessage, false);
+          }
+
+          // Conecta em malha aos outros amigos informados
+          if (Array.isArray(data.peerIds) && state.peer) {
+            data.peerIds.forEach((otherId) => {
+              if (otherId !== state.peer.id && !state.connections.has(otherId) && state.connections.size < MAX_PEERS - 1) {
+                const extraConn = state.peer.connect(otherId, { reliable: true });
+                setupDataConnection(extraConn);
               }
             });
+          }
+
+          if (isFirstGreeting && data.username) {
+            appendSystemMessage(`${data.username} entrou na sala.`);
+            addAuditLog(`Peer conectado: ${data.username}`);
           }
 
           renderPeersList();
           if (isAdminRoute()) renderAdminDashboard();
           break;
         }
-        case 'ROOM_FULL': {
-          showToast('A sala já atingiu o limite de 3 amigos.', 'error');
+
+        case 'CHAT_MESSAGE': {
+          if (data.message && !state.messages.some((m) => m.id === data.message.id)) {
+            state.messages.push(data.message);
+            saveMessagesLocally();
+            renderSingleMessage(data.message);
+            playNotificationSound();
+          }
           break;
         }
-        case 'BANNED': {
-          if (state.session) {
-            state.bannedUsers.add(state.session.username.toLowerCase());
-            localStorage.setItem('triop2p_banned', JSON.stringify(Array.from(state.bannedUsers)));
+
+        case 'SYNC_HISTORY': {
+          if (Array.isArray(data.messages)) {
+            let added = false;
+            data.messages.forEach((m) => {
+              if (m && m.id && !state.messages.some((ex) => ex.id === m.id)) {
+                state.messages.push(m);
+                added = true;
+              }
+            });
+            if (added) {
+              state.messages.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+              saveMessagesLocally();
+              renderAllMessages();
+            }
           }
-          showToast('Você foi desconectado pelo administrador.', 'error');
+          break;
+        }
+
+        case 'REACTION': {
+          const target = state.messages.find((m) => m.id === data.messageId);
+          if (target) {
+            target.reactions = target.reactions || {};
+            target.reactions[data.emoji] = (target.reactions[data.emoji] || 0) + 1;
+            saveMessagesLocally();
+            renderAllMessages();
+          }
+          break;
+        }
+
+        case 'PIN_MESSAGE': {
+          applyPinnedMessage(data.pinned, false);
+          break;
+        }
+
+        case 'TYPING': {
+          if (data.username) {
+            state.remoteTypingUsers.set(data.username, Date.now() + 2500);
+            updateTypingIndicatorUI();
+          }
+          break;
+        }
+
+        case 'VIDEO_TESTERS_UPDATE': {
+          state.videoTesters = new Set((data.testers || []).map((t) => String(t).toLowerCase()));
+          saveTestersLocally();
+          updateRolePermissionsUI();
+          renderPeersList();
+          if (isAdminRoute()) renderAdminDashboard();
+          break;
+        }
+
+        case 'CLEAR_HISTORY': {
+          state.messages = [];
+          saveMessagesLocally();
+          renderAllMessages();
+          appendSystemMessage('O histórico da sala foi limpo pelo administrador.');
+          break;
+        }
+
+        case 'KICK': {
+          showToast(data.reason || 'Desconectado pelo administrador.', 'error');
           logout();
           break;
         }
-        case 'CHAT_MESSAGE': {
-          receiveChatMessage(data.message);
-          break;
-        }
-        case 'SYNC_HISTORY': {
-          if (Array.isArray(data.messages)) {
-            data.messages.forEach((m) => {
-              const isMine = state.session && m.sender?.toLowerCase() === state.session.username.toLowerCase();
-              receiveChatMessage(m, isMine, false, false);
-            });
-            persistMessagesToStorage();
-          }
-          break;
-        }
-        case 'SYNC_VIDEO_TESTERS': {
-          if (Array.isArray(data.testers)) {
-            state.videoTesters = new Set(data.testers.map((t) => t.toLowerCase()));
-            localStorage.setItem(STORAGE_VIDEO_TESTERS_KEY, JSON.stringify(Array.from(state.videoTesters)));
-            updateUserUI();
-          }
-          break;
-        }
-        case 'ADMIN_CLEAR_HISTORY': {
-          state.messages = [];
-          localStorage.removeItem(STORAGE_MESSAGES_KEY);
-          deleteCloudRoomMessages();
-          document.getElementById('chat-messages').innerHTML = '';
-          appendSystemMessage('O administrador Mig limpou o histórico da sala.');
-          break;
-        }
+
         case 'VIDEO_CALL_ENDED': {
-          cleanupRemoteCallState();
-          appendSystemMessage('A chamada de vídeo foi encerrada.');
+          endVideoCall(false);
+          appendSystemMessage('A chamada foi encerrada.');
           break;
         }
-        default:
+
+        case 'PING': {
+          if (conn.open) {
+            try { conn.send({ type: 'PONG', sentAt: data.sentAt }); } catch {}
+          }
           break;
+        }
+
+        case 'PONG': {
+          if (typeof data.sentAt === 'number') {
+            const rtt = Math.max(1, Date.now() - data.sentAt);
+            state.peerPings.set(conn.peer, rtt);
+            renderPeersList();
+            if (isAdminRoute()) renderAdminDashboard();
+          }
+          break;
+        }
       }
     }
 
     function broadcastToPeers(payload) {
       state.connections.forEach(({ conn }) => {
         if (conn && conn.open) {
-          try {
-            conn.send(payload);
-          } catch {}
+          try { conn.send(payload); } catch {}
         }
       });
     }
 
-    function setRoomStatus(label, color = 'emerald') {
-      const statusEl = document.getElementById('p2p-status-text');
-      if (!statusEl) return;
-      const dotColor = color === 'emerald' ? 'bg-emerald-400' : (color === 'rose' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse');
-      statusEl.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span>${escapeHtml(label)}`;
+    function sendPingToPeers() {
+      if (!state.session || state.connections.size === 0) return;
+      broadcastToPeers({ type: 'PING', sentAt: Date.now() });
+    }
+
+    function updateP2PStatus(label, color) {
+      const badge = document.getElementById('p2p-status-badge');
+      if (!badge) return;
+      const dotColor = color === 'emerald' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse';
+      const boxColor = color === 'emerald'
+        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+        : 'bg-amber-500/10 text-amber-300 border-amber-500/20';
+      badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${boxColor}`;
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>${escapeHtml(label)}`;
     }
 
     function renderPeersList() {
-      const onlineCount = 1 + state.connections.size;
-      const badge = document.getElementById('room-capacity-badge');
-      if (badge) {
-        badge.textContent = `${onlineCount} / ${MAX_ROOM_MEMBERS} online`;
-      }
-
       const desktopList = document.getElementById('peers-list-desktop');
-      const mobileList = document.getElementById('peers-list-mobile');
-      if (!desktopList || !mobileList || !state.session) return;
+      const countBadge = document.getElementById('peer-count-badge');
+      if (!desktopList || !state.session) return;
 
-      const members = [
-        {
-          username: state.session.username,
-          isSelf: true,
-          isAdmin: isUserAdmin(state.session),
-          hasVideo: canUserStartVideoCall(state.session)
-        }
-      ];
+      const members = [{
+        username: state.session.username,
+        isSelf: true,
+        isAdmin: state.session.role === 'admin',
+        hasVideo: state.videoTesters.has(state.session.username.toLowerCase()),
+        pingLabel: ''
+      }];
 
-      state.connections.forEach((info) => {
+      state.connections.forEach((info, peerId) => {
+        const pingMs = state.peerPings.get(peerId);
         members.push({
           username: info.username,
           isSelf: false,
           isAdmin: info.role === 'admin',
-          hasVideo: state.videoTesters.has(info.username.toLowerCase())
+          hasVideo: state.videoTesters.has(info.username.toLowerCase()),
+          pingLabel: pingMs ? `${pingMs}ms` : ''
         });
       });
+
+      if (countBadge) countBadge.textContent = `${members.length}/${MAX_PEERS}`;
 
       desktopList.innerHTML = members.map((m) => {
         const initials = m.username.slice(0, 2).toUpperCase();
@@ -1227,780 +1136,866 @@
               </div>
               <div class="min-w-0">
                 <p class="text-xs font-semibold text-white truncate">${escapeHtml(m.username)} ${m.isSelf ? '<span class="text-zinc-500">(você)</span>' : ''}</p>
-                <p class="text-[10px] text-zinc-400">${m.isAdmin ? 'Admin' : (m.hasVideo ? 'Vídeo Liberado' : 'Membro')}</p>
+                <p class="text-[10px] text-zinc-400">${m.isAdmin ? 'Admin' : (m.hasVideo ? 'Chamada Liberada' : 'Membro')} ${m.pingLabel ? `• <span class="text-emerald-400 font-mono">${m.pingLabel}</span>` : ''}</p>
               </div>
             </div>
             <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
           </li>
         `;
       }).join('');
-
-      mobileList.innerHTML = members.map((m) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-950 border border-zinc-800 text-[11px] text-zinc-200 shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          ${escapeHtml(m.username)}
-        </span>
-      `).join('');
     }
 
     // =========================================================================
-    // 4. CHAMADA DE VÍDEO / VOZ P2P (COM FALLBACK AUTOMÁTICO DE DISPOSITIVOS)
+    // 8. CHAMADAS DE VÍDEO, ÁUDIO E COMPARTILHAMENTO DE TELA (WEBRTC)
     // =========================================================================
-    async function acquireLocalMediaStream() {
+    async function acquireMediaStreamWithFallback() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Navegador sem suporte a mídia WebRTC (HTTPS obrigatório).');
+        throw new Error('Navegador sem suporte a mídia (use HTTPS).');
       }
 
-      // 1ª tentativa: Câmera + Microfone
+      // 1. Tenta Vídeo + Áudio
       try {
-        const avStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        return { stream: avStream, hasVideo: true, hasAudio: true };
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        state.camEnabled = true;
+        state.micEnabled = true;
+        return stream;
       } catch (err) {
-        // Se não há webcam conectada ou ela está ocupada, tenta somente Microfone (Áudio)
-        if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError' || err.name === 'NotReadableError' || err.name === 'OverconstrainedError')) {
-          try {
-            const audioOnlyStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
-            return { stream: audioOnlyStream, hasVideo: false, hasAudio: true };
-          } catch (audioErr) {
-            throw audioErr;
-          }
+        // 2. Fallback automático para Apenas Áudio (caso PC não tenha webcam ou webcam esteja ocupada)
+        try {
+          const audioOnlyStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+          state.camEnabled = false;
+          state.micEnabled = true;
+          showToast('Câmera indisponível — iniciando em modo Apenas Voz.', 'info');
+          return audioOnlyStream;
+        } catch (audioErr) {
+          throw new Error(`Dispositivo bloqueado ou ausente (${audioErr.name || err.name}). Verifique Privacidade do Windows/Navegador.`);
         }
-        throw err;
       }
     }
 
-    function formatMediaErrorMessage(err) {
-      const name = err?.name || '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        return 'Permissão negada pelo navegador ou pelo Windows (Configurações > Privacidade > Câmera/Microfone).';
-      }
-      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        return 'Nenhuma câmera ou microfone encontrado conectado neste dispositivo.';
-      }
-      if (name === 'NotReadableError' || name === 'TrackStartError') {
-        return 'Câmera/microfone já está em uso por outro aplicativo (Discord, OBS, etc.).';
-      }
-      return `Erro ao acessar mídia (${name || err?.message || 'desconhecido'}).`;
-    }
-
-    function applyLocalStreamToUI(stream, hasVideo) {
-      state.localStream = stream;
-      state.micEnabled = stream.getAudioTracks().length > 0;
-      state.camEnabled = hasVideo && stream.getVideoTracks().length > 0;
-
-      const localVideo = document.getElementById('local-video');
-      const audioOnlyBadge = document.getElementById('local-audio-only-badge');
-      const callTitle = document.getElementById('call-mode-title');
-
-      if (state.camEnabled) {
-        localVideo.srcObject = stream;
-        localVideo.classList.remove('hidden');
-        audioOnlyBadge?.classList.add('hidden');
-        if (callTitle) callTitle.textContent = 'Chamada de Vídeo P2P';
-      } else {
-        localVideo.srcObject = null;
-        localVideo.classList.add('hidden');
-        audioOnlyBadge?.classList.remove('hidden');
-        if (callTitle) callTitle.textContent = 'Chamada de Voz P2P (Sem Webcam)';
-      }
-
-      document.getElementById('video-call-drawer').classList.remove('hidden');
-      updateCallControlIcons();
-    }
-
-    async function startAdminVideoCall() {
-      if (!canUserStartVideoCall(state.session)) {
-        showToast('Você não tem permissão para iniciar chamadas de vídeo. Peça ao Mig no /admin.', 'error');
-        return;
-      }
-
-      if (state.localStream) {
-        showToast('A chamada já está ativa.', 'info');
-        return;
-      }
-
+    async function populateAudioInputs() {
       try {
-        const { stream, hasVideo } = await acquireLocalMediaStream();
-        applyLocalStreamToUI(stream, hasVideo);
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter((d) => d.kind === 'audioinput');
+        const select = document.getElementById('mic-select');
+        if (!select || mics.length === 0) return;
+        select.innerHTML = mics.map((m, idx) =>
+          `<option value="${escapeHtml(m.deviceId)}">${escapeHtml(m.label || `Microfone ${idx + 1}`)}</option>`
+        ).join('');
+      } catch {}
+    }
 
-        if (!hasVideo) {
-          showToast('Webcam não detectada — chamada iniciada apenas com microfone!', 'info');
+    async function switchAudioInput(deviceId) {
+      if (!deviceId || !state.localStream) return;
+      try {
+        const newAudio = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+        const newTrack = newAudio.getAudioTracks()[0];
+        const oldTrack = state.localStream.getAudioTracks()[0];
+        if (oldTrack) {
+          state.localStream.removeTrack(oldTrack);
+          oldTrack.stop();
         }
-
-        addAuditLog(`${state.session.username} iniciou chamada P2P (${hasVideo ? 'vídeo + áudio' : 'apenas áudio'}).`);
-        appendSystemMessage(`${state.session.username} iniciou uma chamada ${hasVideo ? 'de vídeo' : 'de voz'}.`);
-
-        state.connections.forEach((_, peerId) => {
-          callPeerWithVideo(peerId);
+        state.localStream.addTrack(newTrack);
+        state.activeMediaCalls.forEach((call) => {
+          const sender = call.peerConnection?.getSenders().find((s) => s.track?.kind === 'audio');
+          if (sender) sender.replaceTrack(newTrack);
         });
-      } catch (err) {
-        showToast(formatMediaErrorMessage(err), 'error');
+        showToast('Microfone alterado.', 'info');
+      } catch {
+        showToast('Não foi possível trocar o microfone.', 'error');
       }
     }
 
-    function callPeerWithVideo(peerId) {
-      if (!state.peer || !state.localStream || state.mediaCalls.has(peerId)) return;
+    async function startOrJoinCall() {
+      if (!state.session || !state.peer) return;
       try {
-        const call = state.peer.call(peerId, state.localStream);
-        attachMediaCallListeners(call);
+        if (!state.localStream) {
+          state.localStream = await acquireMediaStreamWithFallback();
+          await populateAudioInputs();
+        }
+
+        const panel = document.getElementById('video-call-panel');
+        const localVideo = document.getElementById('local-video');
+        const audioBadge = document.getElementById('local-audio-only-badge');
+
+        panel.classList.remove('hidden');
+        localVideo.srcObject = state.localStream;
+
+        if (state.localStream.getVideoTracks().length === 0) {
+          localVideo.classList.add('hidden');
+          audioBadge.classList.remove('hidden');
+        } else {
+          localVideo.classList.remove('hidden');
+          audioBadge.classList.add('hidden');
+        }
+
+        state.connections.forEach((info, peerId) => {
+          if (!state.activeMediaCalls.has(peerId)) {
+            const mediaCall = state.peer.call(peerId, state.localStream);
+            setupMediaCallEvents(mediaCall, info.username);
+          }
+        });
+
+        appendSystemMessage(`${state.session.username} entrou na chamada.`);
       } catch (err) {
-        console.error('Erro ao iniciar chamada de vídeo com peer:', err);
+        showToast(err.message, 'error');
       }
     }
 
-    async function handleIncomingMediaCall(call) {
+    async function handleIncomingMediaCall(incomingCall) {
       try {
-        const { stream, hasVideo } = await acquireLocalMediaStream();
-        applyLocalStreamToUI(stream, hasVideo);
-        call.answer(stream);
-        attachMediaCallListeners(call);
+        if (!state.localStream) {
+          state.localStream = await acquireMediaStreamWithFallback();
+          await populateAudioInputs();
+        }
+        const panel = document.getElementById('video-call-panel');
+        const localVideo = document.getElementById('local-video');
+        panel.classList.remove('hidden');
+        localVideo.srcObject = state.localStream;
+
+        incomingCall.answer(state.localStream);
+        const callerName = state.connections.get(incomingCall.peer)?.username || 'Amigo';
+        setupMediaCallEvents(incomingCall, callerName);
       } catch (err) {
-        showToast(`Chamada recebida, mas falhou ao abrir mídia: ${formatMediaErrorMessage(err)}`, 'error');
+        // Responde mesmo sem microfone local para pelo menos ouvir/ver o amigo
+        incomingCall.answer();
+        const callerName = state.connections.get(incomingCall.peer)?.username || 'Amigo';
+        setupMediaCallEvents(incomingCall, callerName);
+        showToast(`Entrou apenas ouvindo (${err.message})`, 'info');
       }
     }
 
-    function attachMediaCallListeners(call) {
-      state.mediaCalls.set(call.peer, call);
-      call.on('stream', (remoteStream) => {
-        renderRemoteVideoCard(call.peer, remoteStream);
+    function setupMediaCallEvents(mediaCall, labelName) {
+      if (!mediaCall) return;
+      state.activeMediaCalls.set(mediaCall.peer, mediaCall);
+
+      mediaCall.on('stream', (remoteStream) => {
+        attachRemoteVideoStream(mediaCall.peer, remoteStream, labelName);
       });
-      call.on('close', () => {
-        removeRemoteVideoCard(call.peer);
-        state.mediaCalls.delete(call.peer);
-      });
-      call.on('error', () => {
-        removeRemoteVideoCard(call.peer);
-        state.mediaCalls.delete(call.peer);
+
+      mediaCall.on('close', () => {
+        state.activeMediaCalls.delete(mediaCall.peer);
+        removeRemoteVideoElement(mediaCall.peer);
       });
     }
 
-    function renderRemoteVideoCard(peerId, stream) {
-      const grid = document.getElementById('video-streams-grid');
+    function attachRemoteVideoStream(peerId, stream, labelName) {
+      const grid = document.getElementById('video-grid');
       if (!grid) return;
-      const cardId = `remote-video-${peerId}`;
-      let card = document.getElementById(cardId);
-      const peerInfo = state.connections.get(peerId);
-      const label = peerInfo?.username || 'Amigo';
-      const hasRemoteVideo = stream.getVideoTracks().length > 0;
-
+      let card = document.getElementById(`remote-card-${peerId}`);
       if (!card) {
         card = document.createElement('div');
-        card.id = cardId;
+        card.id = `remote-card-${peerId}`;
         card.className = 'relative rounded-2xl overflow-hidden bg-surface-950 border border-zinc-800 aspect-video flex items-center justify-center';
         card.innerHTML = `
-          <video autoplay playsinline class="w-full h-full object-cover ${hasRemoteVideo ? '' : 'hidden'}"></video>
-          <div class="${hasRemoteVideo ? 'hidden' : 'flex'} flex-col items-center gap-2 text-zinc-400">
-            <div class="w-12 h-12 rounded-full bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <i data-lucide="volume-2" class="w-6 h-6"></i>
-            </div>
-            <span class="text-xs font-medium">Conectado por Voz</span>
-          </div>
-          <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white">${escapeHtml(label)}</span>
+          <video autoplay playsinline class="w-full h-full object-cover"></video>
+          <span class="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/70 text-[11px] font-medium text-white">${escapeHtml(labelName)}</span>
         `;
         grid.appendChild(card);
-        lucide.createIcons();
       }
       const videoEl = card.querySelector('video');
-      if (videoEl && videoEl.srcObject !== stream) {
-        videoEl.srcObject = stream;
-      }
+      if (videoEl) videoEl.srcObject = stream;
     }
 
-    function removeRemoteVideoCard(peerId) {
-      const card = document.getElementById(`remote-video-${peerId}`);
-      if (card) card.remove();
+    function removeRemoteVideoElement(peerId) {
+      document.getElementById(`remote-card-${peerId}`)?.remove();
     }
 
-    function toggleCallMic() {
+    function toggleMic() {
       if (!state.localStream) return;
       state.micEnabled = !state.micEnabled;
-      state.localStream.getAudioTracks().forEach((t) => { t.enabled = state.micEnabled; });
-      updateCallControlIcons();
-    }
-
-    function toggleCallCam() {
-      if (!state.localStream) return;
-      state.camEnabled = !state.camEnabled;
-      state.localStream.getVideoTracks().forEach((t) => { t.enabled = state.camEnabled; });
-      updateCallControlIcons();
-    }
-
-    function updateCallControlIcons() {
-      const micBtn = document.getElementById('toggle-mic-btn');
-      const camBtn = document.getElementById('toggle-cam-btn');
-      if (micBtn) {
-        micBtn.innerHTML = `<i data-lucide="${state.micEnabled ? 'mic' : 'mic-off'}" class="w-4 h-4 ${state.micEnabled ? '' : 'text-rose-400'}"></i>`;
-      }
-      if (camBtn) {
-        camBtn.innerHTML = `<i data-lucide="${state.camEnabled ? 'video' : 'video-off'}" class="w-4 h-4 ${state.camEnabled ? '' : 'text-rose-400'}"></i>`;
-      }
+      state.localStream.getAudioTracks().forEach((t) => (t.enabled = state.micEnabled));
+      const btn = document.getElementById('toggle-mic-btn');
+      btn.innerHTML = `<i data-lucide="${state.micEnabled ? 'mic' : 'mic-off'}" class="w-4 h-4 ${state.micEnabled ? 'text-emerald-400' : 'text-red-400'}"></i><span>Mutado: ${state.micEnabled ? 'Não' : 'Sim'}</span>`;
       lucide.createIcons();
     }
 
-    function cleanupRemoteCallState() {
-      state.mediaCalls.forEach((call) => {
-        try { call.close(); } catch {}
-      });
-      state.mediaCalls.clear();
-
-      if (state.localStream) {
-        state.localStream.getTracks().forEach((track) => track.stop());
-        state.localStream = null;
+    function toggleCam() {
+      if (!state.localStream) return;
+      const videoTracks = state.localStream.getVideoTracks();
+      if (videoTracks.length === 0) {
+        showToast('Nenhuma câmera ativa nesta chamada.', 'info');
+        return;
       }
+      state.camEnabled = !state.camEnabled;
+      videoTracks.forEach((t) => (t.enabled = state.camEnabled));
+      showToast(state.camEnabled ? 'Câmera ativada' : 'Câmera pausada', 'info');
+    }
 
-      const localVideo = document.getElementById('local-video');
-      if (localVideo) localVideo.srcObject = null;
-
-      const grid = document.getElementById('video-streams-grid');
-      if (grid) {
-        Array.from(grid.querySelectorAll('[id^="remote-video-"]')).forEach((el) => el.remove());
+    async function toggleScreenShare() {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        showToast('Compartilhamento de tela não suportado neste navegador.', 'error');
+        return;
       }
+      try {
+        if (state.screenStream) {
+          state.screenStream.getTracks().forEach((t) => t.stop());
+          state.screenStream = null;
+          const camTrack = state.localStream?.getVideoTracks()[0];
+          if (camTrack) {
+            document.getElementById('local-video').srcObject = state.localStream;
+            state.activeMediaCalls.forEach((call) => {
+              const sender = call.peerConnection?.getSenders().find((s) => s.track?.kind === 'video');
+              if (sender) sender.replaceTrack(camTrack);
+            });
+          }
+          showToast('Compartilhamento de tela encerrado.', 'info');
+          return;
+        }
 
-      document.getElementById('video-call-drawer').classList.add('hidden');
+        const screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        state.screenStream = screen;
+        const screenTrack = screen.getVideoTracks()[0];
+        document.getElementById('local-video').srcObject = screen;
+        document.getElementById('local-video').classList.remove('hidden');
+        document.getElementById('local-audio-only-badge').classList.add('hidden');
+
+        state.activeMediaCalls.forEach((call) => {
+          const sender = call.peerConnection?.getSenders().find((s) => s.track?.kind === 'video');
+          if (sender) sender.replaceTrack(screenTrack);
+        });
+
+        screenTrack.onended = () => toggleScreenShare();
+        showToast('Compartilhando tela!', 'info');
+      } catch {
+        showToast('Compartilhamento cancelado.', 'info');
+      }
     }
 
     function endVideoCall(notifyPeers = true) {
-      cleanupRemoteCallState();
+      state.activeMediaCalls.forEach((call) => {
+        try { call.close(); } catch {}
+      });
+      state.activeMediaCalls.clear();
+
+      if (state.screenStream) {
+        state.screenStream.getTracks().forEach((t) => t.stop());
+        state.screenStream = null;
+      }
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((t) => t.stop());
+        state.localStream = null;
+      }
+
+      document.getElementById('video-call-panel')?.classList.add('hidden');
+      document.querySelectorAll('[id^="remote-card-"]').forEach((el) => el.remove());
+
       if (notifyPeers) {
         broadcastToPeers({ type: 'VIDEO_CALL_ENDED' });
       }
     }
 
     // =========================================================================
-    // 5. MENSAGENS, IMAGENS, LINKS E GIFS
+    // 9. ENVIO DE MENSAGENS, IMAGENS, ARQUIVOS, ÁUDIO, GIFS E NUVEM
     // =========================================================================
-    const GIF_PRESETS = [
-      { title: 'Aprovado', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
-      { title: 'Risada', url: 'https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif' },
-      { title: 'Olá', url: 'https://media.giphy.com/media/l0MYC0LajbaPoEADu/giphy.gif' },
-      { title: 'Chocado', url: 'https://media.giphy.com/media/5VKbvrjxpVJCM/giphy.gif' },
-      { title: 'Comemoração', url: 'https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif' },
-      { title: 'Café', url: 'https://media.giphy.com/media/3oriO0OEd9QIDdllqo/giphy.gif' }
-    ];
-
-    function renderGifPresets() {
-      const grid = document.getElementById('gif-presets-grid');
-      if (!grid) return;
-      grid.innerHTML = GIF_PRESETS.map((g) => `
-        <button type="button" onclick="sendGifMessage('${escapeHtml(g.url)}')"
-          class="group relative rounded-xl overflow-hidden border border-zinc-800 hover:border-brand-500 aspect-square bg-surface-950">
-          <img src="${escapeHtml(g.url)}" alt="${escapeHtml(g.title)}" loading="lazy"
-            class="w-full h-full object-cover group-hover:scale-105 transition" />
-        </button>
-      `).join('');
-    }
-
-    function toggleGifPicker() {
-      const panel = document.getElementById('gif-picker-panel');
-      if (panel) panel.classList.toggle('hidden');
-    }
-
-    function sendCustomGifUrl() {
-      const input = document.getElementById('gif-url-input');
-      const url = input.value.trim();
-      if (!url) return;
-      sendGifMessage(url);
-      input.value = '';
-      toggleGifPicker();
-    }
-
-    function sendGifMessage(url) {
-      if (!state.session) return;
-      const msg = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        sender: state.session.username,
-        type: 'gif',
-        content: url,
-        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-      };
-      dispatchMessage(msg);
-      document.getElementById('gif-picker-panel').classList.add('hidden');
-    }
-
-    function promptImageUrl() {
-      document.getElementById('image-url-modal').classList.remove('hidden');
-    }
-
-    function closeImageUrlModal() {
-      document.getElementById('image-url-modal').classList.add('hidden');
-    }
-
-    function handleImageUpload(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      if (file.size > 2.5 * 1024 * 1024) {
-        showToast('Escolha uma imagem de até 2.5 MB para envio direto via WebRTC.', 'warning');
-        event.target.value = '';
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        state.pendingAttachment = {
-          type: 'image',
-          dataUrl: reader.result,
-          name: file.name
-        };
-        renderAttachmentPreview();
-      };
-      reader.readAsDataURL(file);
-      event.target.value = '';
-    }
-
-    function renderAttachmentPreview() {
-      const bar = document.getElementById('attachment-preview-bar');
-      const img = document.getElementById('attachment-preview-img');
-      const name = document.getElementById('attachment-preview-name');
-      if (!state.pendingAttachment) {
-        bar.classList.add('hidden');
-        return;
-      }
-      img.src = state.pendingAttachment.dataUrl;
-      name.textContent = state.pendingAttachment.name || 'imagem';
-      bar.classList.remove('hidden');
-    }
-
-    function clearPendingAttachment() {
-      state.pendingAttachment = null;
-      renderAttachmentPreview();
-    }
-
-    function handleChatSubmit(e) {
+    function handleMessageSubmit(e) {
       e.preventDefault();
       if (!state.session) return;
-      const input = document.getElementById('chat-input');
+
+      const input = document.getElementById('message-input');
       const text = input.value.trim();
-
-      if (state.pendingAttachment) {
-        const imgMsg = {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          sender: state.session.username,
-          type: 'image',
-          content: state.pendingAttachment.dataUrl,
-          caption: text || '',
-          timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-        };
-        dispatchMessage(imgMsg);
-        clearPendingAttachment();
-        input.value = '';
-        input.style.height = 'auto';
-        return;
-      }
-
       if (!text) return;
 
-      const firstUrl = extractFirstUrl(text);
       const msg = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         sender: state.session.username,
         type: 'text',
         content: text,
-        linkUrl: firstUrl,
+        replyTo: state.replyTarget,
+        reactions: {},
+        createdAtMs: Date.now(),
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       };
 
       dispatchMessage(msg);
       input.value = '';
       input.style.height = 'auto';
+      clearReplyTarget();
     }
 
     function dispatchMessage(msg) {
-      receiveChatMessage(msg, true, true, true);
+      state.messages.push(msg);
+      saveMessagesLocally();
+      renderSingleMessage(msg);
       broadcastToPeers({ type: 'CHAT_MESSAGE', message: msg });
+      persistMessageToCloud(msg);
     }
 
-    function appendSystemMessage(text) {
-      const container = document.getElementById('chat-messages');
-      if (!container) return;
-      const el = document.createElement('div');
-      el.className = 'flex justify-center';
-      el.innerHTML = `
-        <span class="px-3 py-1 rounded-full bg-surface-900/90 border border-zinc-800/80 text-[11px] text-zinc-400">
-          ${escapeHtml(text)}
-        </span>
-      `;
-      container.appendChild(el);
-      container.scrollTop = container.scrollHeight;
-    }
-
-    function persistMessagesToStorage() {
+    async function persistMessageToCloud(msg) {
+      if (!state.supabase || !state.session) return;
+      if (msg.type === 'file' || msg.type === 'audio' || (msg.content && msg.content.length > 15000)) return;
       try {
-        const recent = state.messages.slice(-80);
-        localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(recent));
-      } catch (e) {
-        try {
-          localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(state.messages.slice(-25)));
-        } catch {}
-      }
-    }
-
-    async function saveMessageToCloud(msg) {
-      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
-      if (msg.type === 'image' && typeof msg.content === 'string' && msg.content.startsWith('data:image')) {
-        return;
-      }
-      try {
-        await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${state.session?.accessToken || SUPABASE_ANON_KEY}`,
-            'Prefer': 'resolution=merge-duplicates,return=minimal'
-          },
-          body: JSON.stringify({
-            id: msg.id,
-            room_id: FIXED_ROOM_ID,
-            sender: msg.sender,
-            msg_type: msg.type,
-            content: msg.content,
-            link_url: msg.linkUrl || null,
-            created_at_label: msg.timestamp || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-          })
+        await state.supabase.from('room_messages').insert({
+          id: msg.id,
+          room_id: FIXED_ROOM_ID,
+          sender: msg.sender,
+          msg_type: msg.type,
+          content: msg.content,
+          created_at_label: msg.timestamp
         });
       } catch {}
     }
 
     async function loadCloudRoomMessages() {
-      if (!state.session || !SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+      if (!state.supabase || !state.session) return;
       try {
-        const endpoint = `${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}?room_id=eq.${encodeURIComponent(FIXED_ROOM_ID)}&order=created_at.asc&limit=80`;
-        const res = await fetch(endpoint, {
-          headers: {
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${state.session.accessToken || SUPABASE_ANON_KEY}`
-          }
-        });
-        if (!res.ok) return;
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          let added = 0;
-          rows.forEach((row) => {
-            const msg = {
-              id: row.id,
-              sender: row.sender,
-              type: row.msg_type || 'text',
-              content: row.content,
-              linkUrl: row.link_url || null,
-              timestamp: row.created_at_label || ''
-            };
-            const exists = state.messages.some((m) => m.id === msg.id);
-            if (!exists) {
-              const isMine = msg.sender?.toLowerCase() === state.session.username.toLowerCase();
-              receiveChatMessage(msg, isMine, true, false);
-              added++;
+        const { data, error } = await state.supabase
+          .from('room_messages')
+          .select('*')
+          .eq('room_id', FIXED_ROOM_ID)
+          .order('created_at', { ascending: true })
+          .limit(60);
+
+        if (!error && Array.isArray(data)) {
+          data.forEach((row) => {
+            if (!state.messages.some((m) => m.id === row.id)) {
+              state.messages.push({
+                id: row.id,
+                sender: row.sender,
+                type: row.msg_type || 'text',
+                content: row.content,
+                reactions: {},
+                createdAtMs: new Date(row.created_at).getTime(),
+                timestamp: row.created_at_label || ''
+              });
             }
           });
-          if (added > 0) {
-            appendSystemMessage(`Sincronizado ${added} mensagem(ns) salvas na sala.`);
-          }
+          saveMessagesLocally();
         }
       } catch {}
     }
 
-    async function deleteCloudRoomMessages() {
-      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
-      try {
-        await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_MESSAGES_TABLE}?room_id=eq.${encodeURIComponent(FIXED_ROOM_ID)}`, {
-          method: 'DELETE',
-          headers: {
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${state.session?.accessToken || SUPABASE_ANON_KEY}`
-          }
-        });
-      } catch {}
+    function handleImageUpload(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      processImageFile(file);
     }
 
-    function loadSavedMessages() {
-      try {
-        const raw = localStorage.getItem(STORAGE_MESSAGES_KEY);
-        if (!raw) return;
-        const saved = JSON.parse(raw);
-        if (Array.isArray(saved) && saved.length > 0) {
-          saved.forEach((msg) => {
-            receiveChatMessage(msg, false, false, false);
+    function processImageFile(file) {
+      if (!file || !state.session) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 960;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/webp', 0.8);
+
+          dispatchMessage({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            sender: state.session.username,
+            type: 'image',
+            content: compressed,
+            replyTo: state.replyTarget,
+            reactions: {},
+            createdAtMs: Date.now(),
+            timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
           });
-          appendSystemMessage(`Histórico restaurado (${saved.length} mensagens salvas).`);
-        }
+          clearReplyTarget();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleGenericFileUpload(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || !state.session) return;
+      if (file.size > 10 * 1024 * 1024) {
+        showToast('Limite de 10 MB por arquivo no túnel P2P.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const sizeKb = file.size < 1024 * 1024
+          ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+          : `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+        dispatchMessage({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          sender: state.session.username,
+          type: 'file',
+          content: reader.result,
+          fileName: file.name,
+          fileSize: sizeKb,
+          replyTo: state.replyTarget,
+          reactions: {},
+          createdAtMs: Date.now(),
+          timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        });
+        clearReplyTarget();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function toggleVoiceRecording() {
+      const btn = document.getElementById('voice-record-btn');
+      if (state.isRecordingVoice && state.mediaRecorder) {
+        state.mediaRecorder.stop();
+        state.isRecordingVoice = false;
+        btn.classList.remove('bg-red-600', 'text-white', 'animate-pulse');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        state.audioChunks = [];
+        const recorder = new MediaRecorder(stream);
+        state.mediaRecorder = recorder;
+        state.isRecordingVoice = true;
+        btn.classList.add('bg-red-600', 'text-white', 'animate-pulse');
+
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) state.audioChunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(state.audioChunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onload = () => {
+            dispatchMessage({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+              sender: state.session.username,
+              type: 'audio',
+              content: reader.result,
+              replyTo: state.replyTarget,
+              reactions: {},
+              createdAtMs: Date.now(),
+              timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            });
+            clearReplyTarget();
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        recorder.start();
+        showToast('Gravando áudio... clique novamente para enviar.', 'info');
       } catch {
-        localStorage.removeItem(STORAGE_MESSAGES_KEY);
+        showToast('Não foi possível acessar o microfone para gravar áudio.', 'error');
       }
     }
 
-    function receiveChatMessage(msg, isOwn = false, shouldSave = true, shouldSyncCloud = true) {
-      if (!msg || !msg.id) return;
-      if (state.messages.some((m) => m.id === msg.id)) return;
-      state.messages.push(msg);
-      if (shouldSave) persistMessagesToStorage();
-      if (shouldSyncCloud) saveMessageToCloud(msg);
+    function sendGifUrl(url) {
+      if (!url || !state.session) return;
+      dispatchMessage({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        sender: state.session.username,
+        type: 'gif',
+        content: url,
+        replyTo: state.replyTarget,
+        reactions: {},
+        createdAtMs: Date.now(),
+        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      });
+      clearReplyTarget();
+      document.getElementById('gif-drawer')?.classList.add('hidden');
+    }
 
+    function sendCustomGifUrl() {
+      const input = document.getElementById('custom-gif-url');
+      const url = input.value.trim();
+      if (!url) return;
+      sendGifUrl(url);
+      input.value = '';
+    }
+
+    function toggleGifDrawer() {
+      document.getElementById('gif-drawer')?.classList.toggle('hidden');
+    }
+
+    function renderGifPresets() {
+      const grid = document.getElementById('gif-presets-grid');
+      if (!grid) return;
+      grid.innerHTML = GIF_PRESETS.map((g) => `
+        <button type="button" onclick="sendGifUrl('${g.url}')"
+          class="group relative rounded-xl overflow-hidden border border-zinc-800 hover:border-brand-500 aspect-video bg-surface-950">
+          <img src="${g.url}" alt="${g.label}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition" />
+          <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-white">${g.label}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderEmojiQuickBar() {
+      const bar = document.getElementById('emoji-quick-bar');
+      if (!bar) return;
+      bar.innerHTML = QUICK_EMOJIS.map((em) => `
+        <button type="button" onclick="insertEmojiToInput('${em}')"
+          class="px-2.5 py-1 rounded-lg bg-surface-950 hover:bg-surface-800 border border-zinc-800 text-base transition">
+          ${em}
+        </button>
+      `).join('');
+    }
+
+    function insertEmojiToInput(emoji) {
+      const input = document.getElementById('message-input');
+      input.value += emoji;
+      input.focus();
+    }
+
+    // =========================================================================
+    // 10. RENDERIZAÇÃO DE MENSAGENS, REPLY, REAÇÕES E PIN
+    // =========================================================================
+    function renderAllMessages() {
+      const container = document.getElementById('chat-messages');
+      if (!container) return;
+      container.innerHTML = '';
+      if (state.messages.length === 0) {
+        appendSystemMessage('Bem-vindo à sala fixa triop2p-mig-jao-davi! Aguardando os amigos entrarem...');
+        return;
+      }
+      state.messages.forEach((m) => renderSingleMessage(m, false));
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function renderSingleMessage(msg, autoScroll = true) {
       const container = document.getElementById('chat-messages');
       if (!container) return;
 
-      const mine = isOwn || (state.session && msg.sender?.toLowerCase() === state.session.username.toLowerCase());
+      const isSelf = state.session && msg.sender.toLowerCase() === state.session.username.toLowerCase();
       const wrapper = document.createElement('div');
-      wrapper.className = `flex flex-col ${mine ? 'items-end' : 'items-start'} max-w-full`;
+      wrapper.className = `group flex flex-col ${isSelf ? 'items-end' : 'items-start'}`;
+
+      let replyHtml = '';
+      if (msg.replyTo) {
+        replyHtml = `
+          <div class="mb-1 px-2.5 py-1 rounded-lg bg-black/25 border-l-2 border-brand-400 text-[11px] opacity-85 max-w-xs truncate">
+            <span class="font-semibold">${escapeHtml(msg.replyTo.sender)}:</span> ${escapeHtml(msg.replyTo.snippet)}
+          </div>
+        `;
+      }
 
       let bodyHtml = '';
-      if (msg.type === 'image') {
+      if (msg.type === 'image' || msg.type === 'gif') {
         bodyHtml = `
-          <img src="${escapeHtml(msg.content)}" alt="Imagem enviada" loading="lazy"
-            class="max-w-xs sm:max-w-sm rounded-2xl border border-white/10 object-cover max-h-80" />
-          ${msg.caption ? `<p class="mt-2 text-sm leading-relaxed">${linkifyText(msg.caption)}</p>` : ''}
+          <img src="${escapeHtml(msg.content)}" alt="Mídia" onclick="openLightbox('${escapeHtml(msg.content)}')"
+            class="max-w-xs sm:max-w-sm max-h-72 rounded-xl object-cover cursor-zoom-in" />
         `;
-      } else if (msg.type === 'gif') {
+      } else if (msg.type === 'audio') {
+        bodyHtml = `<audio controls src="${escapeHtml(msg.content)}" class="h-8 w-56 sm:w-64"></audio>`;
+      } else if (msg.type === 'file') {
         bodyHtml = `
-          <img src="${escapeHtml(msg.content)}" alt="GIF" loading="lazy"
-            class="max-w-xs rounded-2xl border border-white/10 object-cover max-h-64" />
+          <a href="${escapeHtml(msg.content)}" download="${escapeHtml(msg.fileName || 'arquivo')}"
+            class="flex items-center gap-3 p-2.5 rounded-xl bg-black/25 border border-white/15 hover:bg-black/40 transition min-w-[200px]">
+            <div class="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+              <i data-lucide="file-down" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-semibold truncate">${escapeHtml(msg.fileName || 'Arquivo P2P')}</p>
+              <p class="text-[10px] opacity-75">${escapeHtml(msg.fileSize || '')} • Baixar</p>
+            </div>
+          </a>
         `;
       } else {
         bodyHtml = `<p class="text-sm leading-relaxed whitespace-pre-wrap break-words">${linkifyText(msg.content)}</p>`;
-        if (msg.linkUrl) {
-          bodyHtml += `
-            <a href="${escapeHtml(msg.linkUrl)}" target="_blank" rel="noopener noreferrer"
-              class="mt-2 flex items-center gap-2 p-2.5 rounded-xl bg-black/25 border border-white/10 hover:bg-black/40 transition text-xs">
-              <i data-lucide="external-link" class="w-4 h-4 shrink-0"></i>
-              <span class="truncate">${escapeHtml(msg.linkUrl)}</span>
-            </a>
-          `;
-        }
       }
+
+      const reactionsEntries = Object.entries(msg.reactions || {}).filter(([, count]) => count > 0);
+      const reactionsHtml = reactionsEntries.length > 0
+        ? `<div class="flex flex-wrap gap-1 mt-1">${reactionsEntries.map(([em, c]) =>
+            `<span class="px-1.5 py-0.5 rounded-full bg-surface-900 border border-zinc-700 text-[11px]">${em} ${c}</span>`
+          ).join('')}</div>`
+        : '';
 
       wrapper.innerHTML = `
         <div class="flex items-center gap-2 mb-1 px-1">
-          <span class="text-[11px] font-semibold ${mine ? 'text-brand-400' : 'text-zinc-300'}">${escapeHtml(msg.sender || 'Amigo')}</span>
+          <span class="text-[11px] font-semibold ${isSelf ? 'text-brand-300' : 'text-zinc-300'}">${escapeHtml(msg.sender)}</span>
           <span class="text-[10px] text-zinc-500">${escapeHtml(msg.timestamp || '')}</span>
+          <div class="opacity-0 group-hover:opacity-100 transition flex items-center gap-1">
+            <button type="button" onclick="setReplyTarget('${escapeHtml(msg.id)}')" title="Responder" class="p-1 rounded hover:bg-surface-800 text-zinc-400 hover:text-white">
+              <i data-lucide="reply" class="w-3 h-3"></i>
+            </button>
+            <button type="button" onclick="pinMessageById('${escapeHtml(msg.id)}')" title="Fixar" class="p-1 rounded hover:bg-surface-800 text-zinc-400 hover:text-brand-400">
+              <i data-lucide="pin" class="w-3 h-3"></i>
+            </button>
+            <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '👍')" class="text-xs hover:scale-110 transition">👍</button>
+            <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '😂')" class="text-xs hover:scale-110 transition">😂</button>
+            <button type="button" onclick="reactToMessage('${escapeHtml(msg.id)}', '🔥')" class="text-xs hover:scale-110 transition">🔥</button>
+          </div>
         </div>
-        <div class="px-4 py-2.5 rounded-2xl max-w-[85%] sm:max-w-md shadow-md ${
-          mine
-            ? 'bg-gradient-to-br from-brand-600 to-indigo-600 text-white rounded-tr-sm'
-            : 'bg-surface-850 border border-zinc-800 text-zinc-100 rounded-tl-sm'
+        <div class="max-w-[85%] sm:max-w-lg px-4 py-2.5 rounded-2xl shadow-sm ${
+          isSelf
+            ? 'bg-brand-600 text-white rounded-tr-sm'
+            : 'bg-surface-900 border border-zinc-800 text-zinc-100 rounded-tl-sm'
         }">
+          ${replyHtml}
           ${bodyHtml}
         </div>
+        ${reactionsHtml}
       `;
 
       container.appendChild(wrapper);
-      container.scrollTop = container.scrollHeight;
       lucide.createIcons();
+      if (autoScroll) container.scrollTop = container.scrollHeight;
     }
 
-    // =========================================================================
-    // 6. PAINEL DE ADMINISTRAÇÃO (/admin) - EXCLUSIVO PARA MIG
-    // =========================================================================
-    function renderAdminDashboard() {
-      const totalOnline = 1 + state.connections.size;
-      document.getElementById('admin-stat-peers').textContent = `${totalOnline} / ${MAX_ROOM_MEMBERS} Peers`;
-      document.getElementById('admin-stat-messages').textContent = String(state.messages.length);
+    function appendSystemMessage(text) {
+      const container = document.getElementById('chat-messages');
+      if (!container) return;
+      const div = document.createElement('div');
+      div.className = 'flex justify-center my-2';
+      div.innerHTML = `<span class="px-3 py-1 rounded-full bg-surface-900/90 border border-zinc-800 text-[11px] text-zinc-400">${escapeHtml(text)}</span>`;
+      container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
+    }
 
-      const peersContainer = document.getElementById('admin-peers-container');
-      let html = `
-        <div class="flex items-center justify-between p-3.5 rounded-2xl bg-surface-850 border border-amber-500/30">
-          <div>
-            <p class="text-sm font-semibold text-white">${escapeHtml(state.session.username)} <span class="text-xs text-amber-400">(Você • Admin)</span></p>
-            <p class="text-xs font-mono text-zinc-400">${escapeHtml(state.myPeerId || FIXED_ROOM_ID)}</p>
-          </div>
-          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-medium">Ativo</span>
-        </div>
-      `;
+    function setReplyTarget(msgId) {
+      const target = state.messages.find((m) => m.id === msgId);
+      if (!target) return;
+      const snippet = target.type === 'text' ? target.content : `[${target.type.toUpperCase()}]`;
+      state.replyTarget = { id: target.id, sender: target.sender, snippet };
+      document.getElementById('reply-target-sender').textContent = target.sender;
+      document.getElementById('reply-target-text').textContent = snippet;
+      document.getElementById('reply-banner').classList.remove('hidden');
+      document.getElementById('message-input').focus();
+    }
 
-      state.connections.forEach((info, peerId) => {
-        const hasVideoPerm = state.videoTesters.has(info.username.toLowerCase());
-        html += `
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-surface-850 border border-zinc-800">
-            <div>
-              <p class="text-sm font-semibold text-white flex items-center gap-2">
-                ${escapeHtml(info.username)}
-                ${hasVideoPerm ? '<span class="px-2 py-0.5 text-[10px] rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Vídeo Liberado</span>' : ''}
-              </p>
-              <p class="text-xs font-mono text-zinc-400">${escapeHtml(peerId)} • Entrou às ${info.connectedAt}</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="adminToggleVideoTester('${escapeHtml(info.username)}')"
-                class="px-3 py-1.5 rounded-xl ${hasVideoPerm ? 'bg-amber-500/15 border-amber-500/30 text-amber-300' : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'} border text-xs font-medium transition">
-                ${hasVideoPerm ? 'Revogar Vídeo' : 'Liberar Vídeo'}
-              </button>
-              <button type="button" onclick="adminKickAndBan('${escapeHtml(peerId)}', '${escapeHtml(info.username)}')"
-                class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
-                Banir
-              </button>
-            </div>
-          </div>
-        `;
+    function clearReplyTarget() {
+      state.replyTarget = null;
+      document.getElementById('reply-banner')?.classList.add('hidden');
+    }
+
+    function reactToMessage(messageId, emoji) {
+      const target = state.messages.find((m) => m.id === messageId);
+      if (!target) return;
+      target.reactions = target.reactions || {};
+      target.reactions[emoji] = (target.reactions[emoji] || 0) + 1;
+      saveMessagesLocally();
+      renderAllMessages();
+      broadcastToPeers({ type: 'REACTION', messageId, emoji });
+    }
+
+    function pinMessageById(msgId) {
+      const target = state.messages.find((m) => m.id === msgId);
+      if (!target) return;
+      const snippet = target.type === 'text' ? target.content : `Mídia (${target.type})`;
+      applyPinnedMessage({ id: target.id, sender: target.sender, snippet }, true);
+    }
+
+    function unpinMessage(broadcast = false) {
+      applyPinnedMessage(null, broadcast);
+    }
+
+    function applyPinnedMessage(pinned, broadcast = false) {
+      state.pinnedMessage = pinned;
+      const banner = document.getElementById('pinned-message-banner');
+      if (!banner) return;
+      if (!pinned) {
+        banner.classList.add('hidden');
+      } else {
+        document.getElementById('pinned-msg-sender').textContent = `Fixado (${pinned.sender}):`;
+        document.getElementById('pinned-msg-text').textContent = pinned.snippet;
+        banner.classList.remove('hidden');
+      }
+      if (broadcast) broadcastToPeers({ type: 'PIN_MESSAGE', pinned });
+    }
+
+    function notifyTyping() {
+      if (!state.session) return;
+      if (state.typingTimeout) return;
+      broadcastToPeers({ type: 'TYPING', username: state.session.username });
+      state.typingTimeout = setTimeout(() => { state.typingTimeout = null; }, 1500);
+    }
+
+    function updateTypingIndicatorUI() {
+      const indicator = document.getElementById('typing-indicator');
+      const label = document.getElementById('typing-indicator-text');
+      if (!indicator || !label) return;
+
+      const now = Date.now();
+      const activeNames = [];
+      state.remoteTypingUsers.forEach((expiresAt, name) => {
+        if (expiresAt > now) activeNames.push(name);
+        else state.remoteTypingUsers.delete(name);
       });
 
-      if (state.connections.size === 0) {
-        html += `<p class="text-xs text-zinc-500 py-2">Nenhum outro amigo conectado no momento.</p>`;
-      }
-
-      peersContainer.innerHTML = html;
-      renderVideoTestersList();
-      renderAuditLogs();
-    }
-
-    function adminAddVideoTester(event) {
-      event.preventDefault();
-      const input = document.getElementById('video-tester-input');
-      const name = input.value.trim();
-      if (!name) return;
-      state.videoTesters.add(name.toLowerCase());
-      syncVideoTestersAndSave();
-      input.value = '';
-      addAuditLog(`Admin Mig liberou chamada de vídeo para "${name}".`);
-      showToast(`Chamada de vídeo liberada para ${name}!`, 'success');
-      renderAdminDashboard();
-    }
-
-    function adminToggleVideoTester(username) {
-      const key = username.toLowerCase();
-      if (state.videoTesters.has(key)) {
-        state.videoTesters.delete(key);
-        addAuditLog(`Admin Mig revogou vídeo de "${username}".`);
-        showToast(`Permissão de vídeo removida de ${username}.`, 'info');
+      if (activeNames.length === 0) {
+        indicator.classList.add('hidden');
       } else {
-        state.videoTesters.add(key);
-        addAuditLog(`Admin Mig liberou vídeo para "${username}".`);
-        showToast(`Chamada de vídeo liberada para ${username}!`, 'success');
+        label.textContent = `${activeNames.join(', ')} está digitando...`;
+        indicator.classList.remove('hidden');
+        setTimeout(updateTypingIndicatorUI, 2600);
       }
-      syncVideoTestersAndSave();
-      renderAdminDashboard();
     }
 
-    function syncVideoTestersAndSave() {
-      const list = Array.from(state.videoTesters);
-      localStorage.setItem(STORAGE_VIDEO_TESTERS_KEY, JSON.stringify(list));
-      broadcastToPeers({ type: 'SYNC_VIDEO_TESTERS', testers: list });
-    }
+    // =========================================================================
+    // 11. PAINEL DE ADMINISTRAÇÃO (/admin)
+    // =========================================================================
+    function renderAdminDashboard() {
+      if (!state.session || state.session.role !== 'admin') return;
 
-    function renderVideoTestersList() {
-      const container = document.getElementById('admin-video-testers-list');
-      if (!container) return;
+      document.getElementById('admin-stat-peers').textContent = `${state.connections.size + 1} / ${MAX_PEERS}`;
+      document.getElementById('admin-stat-msgs').textContent = String(state.messages.length);
+      document.getElementById('admin-stat-role').textContent = state.isRoomHost ? 'Host Principal' : 'Cliente Malha';
+
+      const peersBox = document.getElementById('admin-peers-container');
+      if (state.connections.size === 0) {
+        peersBox.innerHTML = '<p class="text-zinc-500">Nenhum outro amigo conectado no momento.</p>';
+      } else {
+        peersBox.innerHTML = Array.from(state.connections.entries()).map(([peerId, info]) => {
+          const ping = state.peerPings.get(peerId);
+          return `
+            <div class="flex items-center justify-between p-3 rounded-xl bg-surface-950 border border-zinc-800">
+              <div>
+                <p class="font-semibold text-white">${escapeHtml(info.username)} ${ping ? `<span class="text-emerald-400 font-mono">(${ping}ms)</span>` : ''}</p>
+                <p class="text-[11px] text-zinc-500 font-mono">${escapeHtml(peerId)}</p>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" onclick="toggleTesterFromAdmin('${escapeHtml(info.username)}')"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30">
+                  Vídeo
+                </button>
+                <button type="button" onclick="adminKickPeer('${escapeHtml(peerId)}')"
+                  class="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-300 border border-red-500/30 hover:bg-red-600/30">
+                  Banir
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const testersList = document.getElementById('admin-testers-list');
       if (state.videoTesters.size === 0) {
-        container.innerHTML = '<span class="text-[11px] text-zinc-500">Nenhum testador externo adicionado ainda.</span>';
-        return;
+        testersList.innerHTML = '<span class="text-xs text-zinc-500">Nenhum testador liberado ainda.</span>';
+      } else {
+        testersList.innerHTML = Array.from(state.videoTesters).map((name) => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+            ${escapeHtml(name)}
+            <button type="button" onclick="toggleTesterFromAdmin('${escapeHtml(name)}')" class="hover:text-white">&times;</button>
+          </span>
+        `).join('');
       }
-      container.innerHTML = Array.from(state.videoTesters).map((name) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300">
-          <span>${escapeHtml(name)}</span>
-          <button type="button" onclick="adminToggleVideoTester('${escapeHtml(name)}')" class="hover:text-white" title="Remover">
-            <i data-lucide="x" class="w-3 h-3"></i>
-          </button>
-        </span>
-      `).join('');
-      lucide.createIcons();
+
+      const logsBox = document.getElementById('admin-audit-logs');
+      logsBox.innerHTML = state.auditLogs.length > 0
+        ? state.auditLogs.map((l) => `<div>${escapeHtml(l)}</div>`).join('')
+        : '<div>Sem eventos registrados.</div>';
     }
 
-    function adminKickAndBan(peerId, username) {
-      const entry = state.connections.get(peerId);
-      if (entry && entry.conn) {
-        try {
-          entry.conn.send({ type: 'BANNED' });
-          setTimeout(() => entry.conn.close(), 200);
-        } catch {}
-      }
-      state.connections.delete(peerId);
-      if (username) {
-        state.bannedUsers.add(username.toLowerCase());
-        localStorage.setItem('triop2p_banned', JSON.stringify(Array.from(state.bannedUsers)));
-      }
-      addAuditLog(`Admin Mig baniu e desconectou "${username}".`);
-      showToast(`${username} foi banido da sala.`, 'info');
+    function handleAddVideoTester(e) {
+      e.preventDefault();
+      const input = document.getElementById('tester-username-input');
+      const name = input.value.trim().toLowerCase();
+      if (!name) return;
+      state.videoTesters.add(name);
+      input.value = '';
+      syncTestersAcrossRoom();
+    }
+
+    function toggleTesterFromAdmin(username) {
+      const key = username.trim().toLowerCase();
+      if (state.videoTesters.has(key)) state.videoTesters.delete(key);
+      else state.videoTesters.add(key);
+      syncTestersAcrossRoom();
+    }
+
+    function syncTestersAcrossRoom() {
+      saveTestersLocally();
+      updateRolePermissionsUI();
       renderPeersList();
       renderAdminDashboard();
+      broadcastToPeers({
+        type: 'VIDEO_TESTERS_UPDATE',
+        testers: Array.from(state.videoTesters)
+      });
+      addAuditLog(`Permissões de vídeo atualizadas: ${Array.from(state.videoTesters).join(', ') || 'nenhum'}`);
     }
 
-    function adminClearChatHistory() {
+    function adminKickPeer(peerId) {
+      const info = state.connections.get(peerId);
+      if (!info) return;
+      state.bannedUsers.add(info.username.toLowerCase());
+      try { info.conn.send({ type: 'KICK', reason: 'Removido pelo administrador Mig.' }); } catch {}
+      setTimeout(() => { try { info.conn.close(); } catch {} }, 200);
+      addAuditLog(`Usuário banido da sessão: ${info.username}`);
+      showToast(`${info.username} foi removido.`, 'info');
+    }
+
+    async function adminClearRoomHistory() {
       state.messages = [];
-      localStorage.removeItem(STORAGE_MESSAGES_KEY);
-      deleteCloudRoomMessages();
-      document.getElementById('chat-messages').innerHTML = '';
-      appendSystemMessage('Histórico limpo pelo administrador Mig.');
-      broadcastToPeers({ type: 'ADMIN_CLEAR_HISTORY' });
-      addAuditLog('Admin Mig limpou o histórico de mensagens para todos.');
-      showToast('Histórico limpo para toda a sala.', 'success');
-      renderAdminDashboard();
-    }
-
-    function adminResetBans() {
-      state.bannedUsers.clear();
-      localStorage.removeItem('triop2p_banned');
-      addAuditLog('Admin Mig resetou a lista de banimentos.');
-      showToast('Lista de banidos limpa.', 'info');
-    }
-
-    function addAuditLog(entry) {
-      const time = new Date().toLocaleTimeString('pt-BR');
-      state.auditLogs.unshift(`[${time}] ${entry}`);
-      if (state.auditLogs.length > 50) state.auditLogs.pop();
-      if (isAdminRoute()) renderAuditLogs();
-    }
-
-    function renderAuditLogs() {
-      const box = document.getElementById('admin-audit-log');
-      if (!box) return;
-      box.innerHTML = state.auditLogs.length
-        ? state.auditLogs.map((l) => `<div>${escapeHtml(l)}</div>`).join('')
-        : '<div class="text-zinc-600">Nenhum evento registrado nesta sessão.</div>';
-    }
-
-    // =========================================================================
-    // 7. UTILITÁRIOS DE CLIPBOARD, TOAST E SANITIZAÇÃO
-    // =========================================================================
-    function copyTextFallback(text) {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      try {
-        document.execCommand('copy');
-        showToast('Copiado para a área de transferência!', 'success');
-      } catch {
-        showToast('Não foi possível copiar automaticamente.', 'error');
+      saveMessagesLocally();
+      renderAllMessages();
+      broadcastToPeers({ type: 'CLEAR_HISTORY' });
+      addAuditLog('Histórico da sala apagado pelo Admin.');
+      if (state.supabase) {
+        try {
+          await state.supabase.from('room_messages').delete().eq('room_id', FIXED_ROOM_ID);
+        } catch {}
       }
-      document.body.removeChild(textarea);
+      showToast('Histórico limpo para todos.', 'info');
     }
 
-    function copyFixedRoomId() {
-      copyTextFallback(FIXED_ROOM_ID);
+    // =========================================================================
+    // 12. UTILITÁRIOS (LIGHTBOX, SOM, TOAST, SANITIZAÇÃO)
+    // =========================================================================
+    function openLightbox(src) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('image-lightbox').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('image-lightbox').classList.add('hidden');
+    }
+
+    function playNotificationSound() {
+      if (!document.hidden) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 660;
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.18);
+      } catch {}
     }
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        success: 'bg-surface-900 border-emerald-500/40 text-emerald-300',
-        error: 'bg-surface-900 border-rose-500/40 text-rose-300',
-        info: 'bg-surface-900 border-brand-500/40 text-brand-200'
-      };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
-      container.appendChild(toast);
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 250);
-      }, 3500);
+      if (!container) return;
+      const el = document.createElement('div');
+      const style = type === 'error'
+        ? 'bg-red-950/95 border-red-500/40 text-red-200'
+        : 'bg-surface-900/95 border-zinc-700 text-zinc-100';
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-medium transition ${style}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
-    function extractFirstUrl(text) {
-      const match = text.match(/(https?:\/\/[^\s]+)/i);
-      return match ? match[1] : null;
+        .replace(/'/g, '&#39;');
     }
 
     function linkifyText(text) {
       const escaped = escapeHtml(text);
-      return escaped.replace(/(https?:\/\/[^\s]+)/gi, (url) => {
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline decoration-white/50 hover:decoration-white break-all">${url}</a>`;
-      });
+      return escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline decoration-brand-300 hover:text-brand-200 break-all">${url}</a>`
+      );
     }
   </script>
 </body>
